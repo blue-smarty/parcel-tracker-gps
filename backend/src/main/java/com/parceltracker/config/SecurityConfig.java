@@ -55,14 +55,15 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/dispatch/parcels/*/account-type").hasAnyRole("ADMIN", "DISPATCHER")
                         .requestMatchers(HttpMethod.POST, "/api/credit/applications").hasRole("CUSTOMER")
                         .requestMatchers("/api/couriers/**").hasRole("COURIER")
+                        .requestMatchers("/api/backhaul/**").authenticated()
                         .requestMatchers("/", "/index.html", "/login.html", "/forgot-password.html",
-                                "/customer.html", "/admin.html", "/dispatch.html", "/admin-adhoc.html", "/admin-settings.html",
+                                "/customer.html", "/admin.html", "/dispatch.html", "/backhaul.html", "/admin-adhoc.html", "/admin-settings.html",
                                 "/delivery-coverage.html", "/courier.html", "/courier.js", "/courier-push.js", "/courier-sw.js",
                                 "/book.html",
                                 "/styles.css", "/common.js", "/auth.js", "/password-reset.js", "/quote.js",
                                 "/customer.js", "/admin.js", "/admin-adhoc.js", "/admin-settings.js",
                                 "/admin-layout.css", "/admin-navigation.js",
-                                "/admin-coverage.js", "/admin-push.js", "/book.js", "/address-book.html", "/address-book.js",
+                                "/admin-coverage.js", "/admin-push.js", "/book.js", "/backhaul.js", "/address-book.html", "/address-book.js",
                                 "/admin-branding.html", "/admin-branding.js", "/website-branding.js",
                                 "/admin-credit.html", "/admin-credit.js", "/credit-application.html", "/credit-application.js")
                                 .permitAll()

@@ -21,6 +21,7 @@ public interface ParcelRepository extends JpaRepository<Parcel, String> {
     List<Parcel> findStaleAssigned(@Param("status") ParcelStatus status, @Param("cutoff") Instant cutoff);
 
     List<Parcel> findByStatusIn(Collection<ParcelStatus> statuses);
+    List<Parcel> findByStatusOrderByUpdatedAtDesc(ParcelStatus status);
 
     @Query("select p from Parcel p where p.status = :status and p.finalizedAt is null "
             + "and (p.updatedAt <= :cutoff or (p.updatedAt is null and p.createdAt <= :cutoff))")
