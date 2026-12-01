@@ -48,6 +48,11 @@ From the dispatch workspace, an administrator or dispatcher can select **New ad 
 
 Administrators can choose driving-route per-kilometre pricing or configure fixed distance charges for straight-line pickup-to-delivery bands. Radius estimates use geocoded pickup and delivery addresses; the last band applies to all longer trips. Base, weight and same-day charges continue to apply. Payments remain simulated and no charge is collected.
 
+## Backhaul planning
+The browser backhaul workspace (`/backhaul.html`) supports customer or dispatcher freight postings, dispatcher truck profiles and lane rate floors, return-load offers/counters, and courier-submitted fatigue availability. Delivered parcels with active truck profiles are turned into empty legs by a scheduled scan. Offer checks compare load mass/dimensions with the registered truck envelope, enforce the configured rate floor and delivery window, and block matching when the latest Standard Hours availability report is missing, stale, or insufficient. Compliance check outcomes and their input facts are append-only in PostgreSQL. The Flutter courier app is not yet connected to the backhaul endpoints.
+
+This is operational decision support, not a certification of CoR or NHVAS compliance. Driver hours and work-diary references are self-reported and are not integrated with an approved EWD. The fatigue gate checks reported available work time against the configured Standard Hours ceilings (12 hours/24 hours and 72 hours/7 days) and the driver's reported next-rest limit; it does not calculate all rolling work/rest windows or mandatory rest breaks. The recorded route-access reference is not independently verified, and this feature does not calculate an NHVR-approved heavy-vehicle route or test bridge/road restrictions, permits, loaded vehicle dimensions, mass distribution, axle groups or load restraint. Independently validate the route and operating plan using the [NHVR work/rest hours](https://www.nhvr.gov.au/safety-accreditation-compliance/fatigue-management/work-and-rest-hours), [Chain of Responsibility](https://www.nhvr.gov.au/safety-accreditation-compliance/chain-of-responsibility) and applicable state requirements before dispatch. Shipper declarations do not transfer or discharge any party's duties.
+
 **Credit applications:** In the admin area, open **Credit applications** and enter an existing customer's account email to create a link. Copy and share it securely; it is displayed only once, expires after seven days and can only be used by that signed-in customer. Creating a replacement invalidates the previous link. The customer supplies business name, contact details and a requested limit; an administrator must approve or reject it. Administrators may revoke an approval and invite the customer again. Approval and revocation events record the actor and time in `credit_account_events`; submitted applications retain their review history in `credit_applications`.
 
 Dispatch displays the linked customer's **current** approved-credit status separately from the booking's chosen demo payment option. An unlinked ad hoc delivery has no customer classification. No approved credit does not establish that an account is cash/card. The requested limit is not an approved limit: there is no credit-limit enforcement, invoicing, payment processing or credit assessment.
@@ -66,6 +71,14 @@ Use HTTPS outside localhost and protect the database and backups, including encr
 | PUT | `/api/parcels/{id}` | Update parcel (admin or dispatcher) |
 | DELETE | `/api/parcels/{id}` | Delete parcel (admin authentication required) |
 | POST | `/api/parcels/{id}/location` | Add GPS fix `{latitude, longitude, timestamp?}` (admin authentication required) |
+| POST | `/api/backhaul/loads` | Post a backhaul load and record shipper CoR declarations |
+| GET | `/api/backhaul/loads/mine`, `/api/backhaul/offers/mine` | List the authenticated shipper's loads and offers |
+| GET | `/api/backhaul/loads`, `/api/backhaul/empty-legs`, `/api/backhaul/offers` | List open loads, available empty legs and active offers (admin or dispatcher) |
+| PUT | `/api/backhaul/trucks/{courierId}`, `/api/backhaul/rate-floors` | Save a truck profile or lane minimum rate (admin or dispatcher) |
+| POST | `/api/backhaul/fatigue` | Record the authenticated courier's Standard Hours availability and work-diary reference |
+| POST | `/api/backhaul/offers` | Run server-side matching checks and create or block an offer (admin or dispatcher) |
+| POST | `/api/backhaul/offers/{id}/decision`, `/api/backhaul/offers/{id}/counter-decision` | Accept/decline/counter a shipper offer or respond to a counteroffer |
+| GET | `/api/backhaul/loads/{id}/checks` | Read append-only compliance check history (admin or dispatcher) |
 | GET | `/api/parcels/{id}/history` | Location history (owner, admin or dispatcher) |
 | PUT | `/api/parcels/{id}/courier` | Assign a provisioned courier with `{courierId}` (admin or dispatcher) |
 | GET | `/api/dispatch/couriers` | List courier IDs for dispatch (admin or dispatcher) |
@@ -112,6 +125,7 @@ The Spring Boot backend serves the website from `backend/src/main/resources/stat
 | `/book.html` | Customers | Redirects to the customer portal |
 | `/admin.html` | Admins | Configure delivery pricing and service levels, and manage dispatcher accounts |
 | `/dispatch.html` | Admins and dispatchers | Parcel queue, fleet map, assignments, ad hoc deliveries and local support requests |
+| `/backhaul.html` | Customers, couriers, admins and dispatchers | Backhaul posting, fatigue availability, truck profiles, rate floors and matching |
 | `/admin-settings.html` | Admins | Redirects to the admin area |
 
 Address suggestions are requested from the same-origin `/api/address-suggestions` endpoint and looked up through the TomTom Search API. Configure `TOMTOM_API_KEY` in the backend environment; the API key is never sent to the browser. Suggestions are optional; addresses can always be entered manually.
@@ -189,7 +203,8 @@ Backend jobs live in `com.parceltracker.scheduler`. Each job is idempotent, logs
 | Stale assigned escalation | Parcels still `CREATED` with a courier assigned for longer than the threshold get `escalated_at` set (once); optionally the courier is unassigned for reassignment | `parcel.scheduler.stale-assigned.cron` (`0 */10 * * * *`) | `.threshold` (`PT2H`), `.unassign` (`false`) |
 | Courier location inactivity | `PICKED_UP`/`IN_TRANSIT`/`OUT_FOR_DELIVERY` parcels with no location update within the threshold get `location_inactive=true`; cleared when updates resume. Only saved when the flag changes | `parcel.scheduler.location-inactivity.cron` (`0 */5 * * * *`) | `.threshold` (`PT15M`) |
 | Delivery auto-close | `DELIVERED` parcels older than the grace period get `finalized_at` set (once); `updated_at` is preserved | `parcel.scheduler.auto-close.cron` (`0 0 * * * *`) | `.grace-period` (`PT24H`) |
+| Backhaul empty-leg scan | Recently delivered parcels with an active registered truck profile create one available return leg; legs expire after four hours | `parcel.scheduler.backhaul-empty-leg.delay` (`60000`) | `.enabled` (`true`) |
 
-Thresholds are ISO-8601 durations. Age is measured from `updated_at`, falling back to `created_at`; parcels with neither are skipped. A parcel is processed when its age is greater than or equal to the threshold.
+Existing parcel-job thresholds are ISO-8601 durations. Age is measured from `updated_at`, falling back to `created_at`; parcels with neither are skipped. A parcel is processed when its age is greater than or equal to the threshold. The backhaul scan delay is in milliseconds.
 
-Disable locally with `-Dparcel.scheduler.enabled=false` (all jobs) or `-Dparcel.scheduler.<job>.enabled=false` where `<job>` is `stale-assigned`, `location-inactivity` or `auto-close`.
+Disable locally with `-Dparcel.scheduler.enabled=false` (all jobs) or `-Dparcel.scheduler.<job>.enabled=false` where `<job>` is `stale-assigned`, `location-inactivity`, `auto-close` or `backhaul-empty-leg`.
