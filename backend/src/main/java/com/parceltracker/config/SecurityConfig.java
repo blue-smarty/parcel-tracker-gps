@@ -56,7 +56,8 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/api/credit/applications").hasRole("CUSTOMER")
                         .requestMatchers("/api/couriers/**").hasRole("COURIER")
                         .requestMatchers("/api/backhaul/**").authenticated()
-                        .requestMatchers("/", "/index.html", "/login.html", "/forgot-password.html",
+                        .requestMatchers("/", "/index.html", "/login.html", "/customer-login.html", "/admin-login.html",
+                                "/dispatcher-login.html", "/courier-login.html", "/forgot-password.html",
                                 "/customer.html", "/admin.html", "/dispatch.html", "/backhaul.html", "/admin-adhoc.html", "/admin-settings.html",
                                 "/delivery-coverage.html", "/courier.html", "/courier.js", "/courier-push.js", "/courier-sw.js",
                                 "/book.html",

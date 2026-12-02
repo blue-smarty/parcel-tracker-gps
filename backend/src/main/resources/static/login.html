@@ -4,11 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#102a43">
-  <title>ParcelPilot — Sign in</title>
+  <title>ParcelPilot — Choose a sign-in area</title>
   <link rel="stylesheet" href="/api/branding/stylesheet">
-  <script src="/common.js" defer></script>
   <script src="/website-branding.js" defer></script>
-  <script src="/auth.js" defer></script>
 </head>
 <body>
   <div class="shell">
@@ -17,31 +15,40 @@
         <span class="brand-mark">P</span>
         <span>parcel<span class="brand-light">pilot</span></span>
       </a>
-      <div class="topbar-right"><span class="demo-tag">ACCOUNT</span></div>
+      <div class="topbar-right"><span class="demo-tag">SIGN IN</span></div>
     </header>
     <main class="auth-main">
-      <div class="panel auth-panel">
-        <div class="auth-tabs" role="tablist">
-          <button class="tab active" id="signInTab" role="tab" type="button" data-mode="signIn">Sign in</button>
-          <button class="tab" id="registerTab" role="tab" type="button" data-mode="register">Create account</button>
+      <div class="auth-panel">
+        <p class="eyebrow">WELCOME BACK</p>
+        <h1>Choose your sign-in area.</h1>
+        <p class="field-note">Each account type has its own portal. Use the area that matches your account.</p>
+        <div class="landing-cards">
+          <section class="panel landing-card">
+            <p class="eyebrow">CUSTOMERS</p>
+            <h2>Book and track parcels</h2>
+            <p class="field-note">Access your bookings, delivery history and live tracking.</p>
+            <a class="button button-primary" href="/customer-login.html">Customer sign in</a>
+            <a class="button button-quiet" href="/customer-login.html?mode=register">Create a customer account</a>
+          </section>
+          <section class="panel landing-card">
+            <p class="eyebrow">ADMINISTRATORS</p>
+            <h2>Manage operations</h2>
+            <p class="field-note">Configure the system and manage parcel operations.</p>
+            <a class="button button-primary" href="/admin-login.html">Admin sign in</a>
+          </section>
+          <section class="panel landing-card">
+            <p class="eyebrow">DISPATCHERS</p>
+            <h2>Coordinate deliveries</h2>
+            <p class="field-note">Coordinate parcel assignments and monitor the fleet.</p>
+            <a class="button button-primary" href="/dispatcher-login.html">Dispatcher sign in</a>
+          </section>
+          <section class="panel landing-card">
+            <p class="eyebrow">COURIERS</p>
+            <h2>Manage your deliveries</h2>
+            <p class="field-note">View assignments and update delivery progress.</p>
+            <a class="button button-primary" href="/courier-login.html">Courier sign in</a>
+          </section>
         </div>
-        <form id="signInForm" class="auth-form">
-          <p class="field-note">Customers, dispatchers and administrators all sign in here.</p>
-          <label>Email or username<input id="signInUsername" autocomplete="username" required></label>
-          <label>Password<input id="signInPassword" type="password" autocomplete="current-password" required></label>
-          <a class="field-note" href="/forgot-password.html">Forgot password?</a>
-          <button id="signInButton" class="button button-primary full-button" type="submit">Sign in <span>→</span></button>
-        </form>
-        <form id="registerForm" class="auth-form" hidden>
-          <p class="field-note">Create a customer account to book and track parcels. Admin accounts are provisioned by an operator.</p>
-          <label>Full name<input id="registerName" autocomplete="name" maxlength="100" required></label>
-          <label>Email<input id="registerEmail" type="email" autocomplete="email" maxlength="200" required></label>
-          <label>Password (12+ characters)<input id="registerPassword" type="password" autocomplete="new-password" minlength="12" maxlength="72" required></label>
-          <label>Confirm password<input id="registerConfirm" type="password" autocomplete="new-password" minlength="12" maxlength="72" required></label>
-          <button id="registerButton" class="button button-primary full-button" type="submit">Create account <span>→</span></button>
-        </form>
-        <p id="authMessage" class="form-message" role="status"></p>
-        <p class="field-note">Couriers sign in here with their courier ID. Use HTTPS in production: credentials are sent with each request.</p>
       </div>
     </main>
     <footer><span>PARCELPILOT <b>·</b> DEMO OPERATIONS</span><span>Payments are simulated.</span></footer>

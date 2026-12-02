@@ -1,11 +1,15 @@
 (() => {
   const { byId, api, session, basicAuthorization, setMessage } = PP;
   const destinations = { ADMIN: '/admin.html', DISPATCHER: '/dispatch.html', CUSTOMER: '/customer.html', COURIER: '/courier.html' };
+  const expectedRole = document.body.dataset.loginRole;
+  const roleLabel = document.body.dataset.loginLabel || 'account';
 
   function setMode(mode) {
+    const registerForm = byId('registerForm');
+    if (!registerForm) return;
     const registering = mode === 'register';
     byId('signInForm').hidden = registering;
-    byId('registerForm').hidden = !registering;
+    registerForm.hidden = !registering;
     byId('signInTab').classList.toggle('active', !registering);
     byId('registerTab').classList.toggle('active', registering);
     setMessage('authMessage', '');
@@ -16,6 +20,9 @@
     session.set({ authorization });
     try {
       const identity = await api('/api/auth/me');
+      if (identity.role !== expectedRole) {
+        throw new Error(`This sign-in area is for ${roleLabel} accounts. Use the matching sign-in area.`);
+      }
       const destination = destinations[identity.role];
       if (!destination) {
         throw new Error('This account type cannot use the web portal.');
@@ -71,11 +78,11 @@
   }
 
   async function initialize() {
-    byId('signInTab').addEventListener('click', () => setMode('signIn'));
-    byId('registerTab').addEventListener('click', () => setMode('register'));
+    if (byId('signInTab')) byId('signInTab').addEventListener('click', () => setMode('signIn'));
+    if (byId('registerTab')) byId('registerTab').addEventListener('click', () => setMode('register'));
     byId('signInForm').addEventListener('submit', onSignIn);
-    byId('registerForm').addEventListener('submit', onRegister);
-    if (new URLSearchParams(window.location.search).get('mode') === 'register') setMode('register');
+    if (byId('registerForm')) byId('registerForm').addEventListener('submit', onRegister);
+    if (byId('registerForm') && new URLSearchParams(window.location.search).get('mode') === 'register') setMode('register');
     const current = session.get();
     if (current && destinations[current.role]) {
       try {
