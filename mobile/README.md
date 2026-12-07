@@ -1,6 +1,8 @@
-# Mobile Courier App
+# Parcel Tracker Mobile App
 
-This Expo / React Native client targets iOS and Android. It supports courier sign-in, assigned deliveries, accept/reject and status actions, foreground GPS, an OpenStreetMap delivery map, navigation handoff, barcode/photo/signature proof, and an encrypted offline action queue.
+This Expo / React Native client targets iOS and Android. Couriers can view assigned deliveries, accept/reject and update statuses, share foreground GPS, navigate to deliveries, and submit barcode/photo/signature proof with an encrypted offline action queue. Administrators and dispatchers can also sign in to a staff workspace to review the parcel queue and assign or reassign provisioned couriers.
+
+The staff workspace is limited to dispatch operations; administrator configuration and account-management settings remain in the browser portal. Staff assignments require a live connection and are never queued offline.
 
 ## Run
 
@@ -20,11 +22,13 @@ Use an HTTPS backend URL for physical devices and release builds. The default de
 
 For a native development build, run `npm run android` or `npm run ios` on macOS with the corresponding platform toolchain installed. After installing it, use `npm start` for subsequent Metro sessions. Native builds use SQLCipher for the offline queue; Expo Go uses AES-GCM-encrypted queue entries instead because it does not include SQLCipher. Both keep encryption keys in the platform secure store. Expo Go and native builds have separate device storage, so queued actions and saved credentials are not transferred between them. Expo Go is for development, not production deployments.
 
-## Backend accounts and security
+## Accounts and security
 
 Create the first courier account by setting `PARCEL_BOOTSTRAP_COURIER_ID` and `PARCEL_BOOTSTRAP_PASSWORD` when starting the backend. The password must be at least 12 characters. Courier accounts are stored in PostgreSQL with BCrypt password hashes. Basic credentials are sent with each API request, so deploy the backend behind HTTPS and use a trusted certificate.
 
-The encrypted offline queue is separated by courier ID on the device. It retries queued actions when the courier refreshes deliveries or returns to the app. Pending actions remain on the device after sign-out. Android device backup is disabled so an encrypted queue cannot be restored without its secure key. The client obtains a CSRF token from `GET /api/csrf` and sends it with state-changing API requests.
+Administrators select **Admin** on the sign-in screen and use the account configured with `PARCEL_ADMIN_USERNAME` and `PARCEL_ADMIN_PASSWORD`. Dispatchers select **Dispatcher** and use an account provisioned by an administrator. The server verifies each selected role; staff credentials are stored with the platform secure store, and state-changing assignment requests include a CSRF token from `GET /api/csrf`. The mobile staff workspace supports delivery queue review and courier assignment only; use the browser admin portal for settings and account management.
+
+The encrypted offline queue is separated by courier ID on the device. It retries queued courier actions when the courier refreshes deliveries or returns to the app. Staff assignment actions require a live connection and are not queued. Pending courier actions remain on the device after sign-out. Android device backup is disabled so an encrypted queue cannot be restored without its secure key.
 
 ## OpenStreetMap and device behavior
 

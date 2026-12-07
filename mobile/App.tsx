@@ -25,6 +25,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { CourierApi, NetworkError } from './src/courierApi';
 import { OfflineQueue } from './src/offlineQueue';
+import { StaffApi, type StaffCourier, type StaffIdentity, type StaffRole } from './src/staffApi';
 
 type Delivery = Record<string, unknown> & {
   id: string | number;
@@ -51,10 +52,14 @@ const STATUS_LABELS: Record<string, string> = {
 
 export default function App() {
   const [api] = useState(() => new CourierApi(API_URL, new OfflineQueue()));
+  const [staffApi] = useState(() => new StaffApi(API_URL));
   const [courierId, setCourierId] = useState<string | null>(null);
+  const [staffIdentity, setStaffIdentity] = useState<StaffIdentity | null>(null);
+  const [loginRole, setLoginRole] = useState<'COURIER' | StaffRole>('COURIER');
   const [courierInput, setCourierInput] = useState('');
   const [passwordInput, setPasswordInput] = useState('');
   const [deliveries, setDeliveries] = useState<Delivery[]>([]);
+  const [staffCouriers, setStaffCouriers] = useState<StaffCourier[]>([]);
   const [position, setPosition] = useState<Coordinate | null>(null);
   const [queued, setQueued] = useState(0);
   const [message, setMessage] = useState<string | null>(null);
@@ -111,6 +116,13 @@ export default function App() {
     if (lastPosition.current) await publishPosition(lastPosition.current);
   }, [api, publishPosition]);
 
+  const refreshStaff = useCallback(async () => {
+    const [updated, couriers] = await Promise.all([staffApi.parcels(), staffApi.couriers()]);
+    setDeliveries(updated as Delivery[]);
+    setStaffCouriers(couriers);
+    setMessage(null);
+  }, [staffApi]);
+
   const startLocationUpdates = useCallback(async () => {
     const servicesEnabled = await Location.hasServicesEnabledAsync();
     if (!servicesEnabled) {
@@ -153,6 +165,16 @@ export default function App() {
     let mounted = true;
     void (async () => {
       try {
+        const restoredStaff = await staffApi.restoreCredentials();
+        if (!mounted) return;
+        if (restoredStaff) {
+          await api.signOut();
+          setStaffIdentity(restoredStaff);
+          setCourierInput(restoredStaff.username);
+          setLoginRole(restoredStaff.role);
+          await refreshStaff();
+          return;
+        }
         await api.restoreCredentials();
         if (!mounted || !api.signedInCourierId) return;
         const restoredId = api.signedInCourierId;
@@ -168,35 +190,51 @@ export default function App() {
       mounted = false;
       locationSubscription.current?.remove();
     };
-  }, [api, refresh, startLocationUpdates]);
+  }, [api, staffApi, refresh, refreshStaff, startLocationUpdates]);
 
   useEffect(() => {
     const subscription = AppState.addEventListener('change', (state) => {
-      if (state !== 'active' || !api.signedInCourierId) return;
+      if (state !== 'active') return;
       void (async () => {
         try {
-          await refresh();
-          await startLocationUpdates();
+          if (staffIdentity) {
+            await refreshStaff();
+          } else if (api.signedInCourierId) {
+            await refresh();
+            await startLocationUpdates();
+          }
         } catch (error) {
           setMessage(String(error));
         }
       })();
     });
     return () => subscription.remove();
-  }, [api, refresh, startLocationUpdates]);
+  }, [api, refresh, refreshStaff, staffIdentity, startLocationUpdates]);
 
   const signIn = async () => {
     setBusy(true);
     setMessage(null);
     try {
-      await api.signIn(courierInput, passwordInput);
-      const signedInId = api.signedInCourierId;
-      if (!signedInId) throw new Error('Sign-in did not establish a courier session.');
-      setCourierId(signedInId);
-      setCourierInput(signedInId);
-      setPasswordInput('');
-      await refresh();
-      await startLocationUpdates();
+      if (loginRole === 'COURIER') {
+        await staffApi.signOut();
+        await api.signIn(courierInput, passwordInput);
+        const signedInId = api.signedInCourierId;
+        if (!signedInId) throw new Error('Sign-in did not establish a courier session.');
+        setCourierId(signedInId);
+        setCourierInput(signedInId);
+        setStaffIdentity(null);
+        setPasswordInput('');
+        await refresh();
+        await startLocationUpdates();
+      } else {
+        await api.signOut();
+        const identity = await staffApi.signIn(courierInput, passwordInput, loginRole);
+        setStaffIdentity(identity);
+        setCourierInput(identity.username);
+        setCourierId(null);
+        setPasswordInput('');
+        await refreshStaff();
+      }
     } catch (error) {
       setMessage(String(error));
     } finally {
@@ -205,10 +243,17 @@ export default function App() {
   };
 
   const signOut = async () => {
-    locationSubscription.current?.remove();
-    locationSubscription.current = null;
     try {
-      await api.signOut();
+      if (staffIdentity) {
+        await staffApi.signOut();
+        await api.signOut();
+        setStaffIdentity(null);
+        setStaffCouriers([]);
+      } else {
+        locationSubscription.current?.remove();
+        locationSubscription.current = null;
+        await api.signOut();
+      }
     } catch (error) {
       setMessage(`Could not sign out: ${String(error)}`);
       return;
@@ -221,6 +266,19 @@ export default function App() {
     setQueued(0);
     setMessage(null);
     setShowMap(false);
+  };
+
+  const runStaffMutation = async (action: () => Promise<unknown>) => {
+    setBusy(true);
+    setMessage(null);
+    try {
+      await action();
+      await refreshStaff();
+    } catch (error) {
+      setMessage(String(error));
+    } finally {
+      setBusy(false);
+    }
   };
 
   const runMutation = async (action: () => Promise<unknown>) => {
@@ -258,7 +316,8 @@ export default function App() {
   const onRefresh = async () => {
     setRefreshing(true);
     try {
-      await refresh();
+      if (staffIdentity) await refreshStaff();
+      else await refresh();
     } catch (error) {
       setMessage(String(error));
     } finally {
@@ -282,13 +341,15 @@ export default function App() {
       <View style={styles.header}>
         <View style={styles.headerText}>
           <Text style={styles.headerEyebrow}>PARCEL TRACKER</Text>
-          <Text style={styles.headerTitle}>Courier deliveries</Text>
+          <Text style={styles.headerTitle}>{staffIdentity ? 'Staff operations' : 'Courier deliveries'}</Text>
         </View>
-        {courierId ? (
+        {courierId || staffIdentity ? (
           <View style={styles.headerActions}>
-            <Pressable style={styles.headerButton} onPress={() => setShowMap(true)} accessibilityLabel="Open delivery map">
-              <Text style={styles.headerButtonText}>Map</Text>
-            </Pressable>
+            {courierId ? (
+              <Pressable style={styles.headerButton} onPress={() => setShowMap(true)} accessibilityLabel="Open delivery map">
+                <Text style={styles.headerButtonText}>Map</Text>
+              </Pressable>
+            ) : null}
             <Pressable style={styles.headerButton} onPress={() => void signOut()} accessibilityLabel="Sign out">
               <Text style={styles.headerButtonText}>Sign out</Text>
             </Pressable>
@@ -296,7 +357,20 @@ export default function App() {
         ) : null}
       </View>
 
-      {courierId ? (
+      {staffIdentity ? (
+        <StaffWorkspace
+          identity={staffIdentity}
+          parcels={deliveries}
+          couriers={staffCouriers}
+          message={message}
+          disabled={busy}
+          refreshing={refreshing}
+          onRefresh={() => void onRefresh()}
+          onAssign={(parcelId, courierIdValue) => void runStaffMutation(
+            () => staffApi.assignCourier(parcelId, courierIdValue),
+          )}
+        />
+      ) : courierId ? (
         <ScrollView
           contentContainerStyle={styles.listContent}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void onRefresh()} tintColor={colors.primary} />}
@@ -331,14 +405,35 @@ export default function App() {
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         >
           <View style={styles.signInCard}>
-            <Text style={styles.signInTitle}>Sign in to your route</Text>
-            <Text style={styles.signInIntro}>Use the courier ID and password provided by your dispatcher.</Text>
+            <Text style={styles.signInTitle}>{loginRole === 'COURIER' ? 'Sign in to your route' : 'Sign in to operations'}</Text>
+            <Text style={styles.signInIntro}>
+              {loginRole === 'COURIER'
+                ? 'Use the courier ID and password provided by your dispatcher.'
+                : 'Use your administrator or dispatcher account.'}
+            </Text>
+            <View style={styles.roleChoices}>
+              {([
+                ['COURIER', 'Courier'],
+                ['DISPATCHER', 'Dispatcher'],
+                ['ADMIN', 'Admin'],
+              ] as const).map(([role, label]) => (
+                <Pressable
+                  key={role}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: loginRole === role }}
+                  onPress={() => setLoginRole(role)}
+                  style={[styles.roleChoice, loginRole === role && styles.selectedRoleChoice]}
+                >
+                  <Text style={[styles.roleChoiceText, loginRole === role && styles.selectedRoleChoiceText]}>{label}</Text>
+                </Pressable>
+              ))}
+            </View>
             <TextInput
               autoCapitalize="none"
               autoCorrect={false}
               editable={!busy}
               onChangeText={setCourierInput}
-              placeholder="Courier ID"
+              placeholder={loginRole === 'COURIER' ? 'Courier ID' : 'Username'}
               placeholderTextColor={colors.muted}
               returnKeyType="next"
               style={styles.input}
@@ -372,6 +467,165 @@ export default function App() {
         }}
       />
     </SafeAreaView>
+  );
+}
+
+function StaffWorkspace({
+  identity,
+  parcels,
+  couriers,
+  message,
+  disabled,
+  refreshing,
+  onRefresh,
+  onAssign,
+}: {
+  identity: StaffIdentity;
+  parcels: Delivery[];
+  couriers: StaffCourier[];
+  message: string | null;
+  disabled: boolean;
+  refreshing: boolean;
+  onRefresh: () => void;
+  onAssign: (parcelId: string, courierId: string) => void;
+}) {
+  const [filter, setFilter] = useState<'ACTIVE' | 'ALL' | 'UNASSIGNED'>('ACTIVE');
+  const activeParcels = parcels.filter(parcel => !['DELIVERED', 'FAILED'].includes(String(parcel.status)));
+  const unassignedParcels = parcels.filter(parcel =>
+    String(parcel.status) === 'CREATED' && !hasText(parcel.courierId));
+  const visibleParcels = filter === 'ALL'
+    ? parcels
+    : filter === 'UNASSIGNED'
+      ? unassignedParcels
+      : activeParcels;
+
+  return (
+    <ScrollView
+      contentContainerStyle={styles.listContent}
+      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} />}
+      keyboardShouldPersistTaps="handled"
+    >
+      <View style={styles.summary}>
+        <Text style={styles.summaryText}>{identity.name} · {identity.role === 'ADMIN' ? 'Administrator' : 'Dispatcher'}</Text>
+        <Text style={styles.queueBadge}>{couriers.length} couriers</Text>
+      </View>
+      <View style={styles.staffMetrics}>
+        <View style={styles.staffMetric}>
+          <Text style={styles.staffMetricValue}>{activeParcels.length}</Text>
+          <Text style={styles.staffMetricLabel}>Active</Text>
+        </View>
+        <View style={styles.staffMetric}>
+          <Text style={styles.staffMetricValue}>{unassignedParcels.length}</Text>
+          <Text style={styles.staffMetricLabel}>Needs courier</Text>
+        </View>
+      </View>
+      <Message message={message} />
+      <View style={styles.filterChoices}>
+        {([
+          ['ACTIVE', `Active (${activeParcels.length})`],
+          ['UNASSIGNED', `Unassigned (${unassignedParcels.length})`],
+          ['ALL', `All (${parcels.length})`],
+        ] as const).map(([value, label]) => (
+          <Pressable
+            key={value}
+            accessibilityRole="button"
+            accessibilityState={{ selected: filter === value }}
+            onPress={() => setFilter(value)}
+            style={[styles.filterButton, filter === value && styles.selectedFilterButton]}
+          >
+            <Text style={[styles.filterButtonText, filter === value && styles.selectedFilterButtonText]}>{label}</Text>
+          </Pressable>
+        ))}
+      </View>
+      {visibleParcels.length === 0 ? (
+        <View style={styles.emptyState}>
+          <Text style={styles.emptyTitle}>No deliveries in this view</Text>
+          <Text style={styles.emptyText}>Pull down to refresh the operations queue.</Text>
+        </View>
+      ) : visibleParcels.map(parcel => (
+        <StaffParcelCard
+          key={String(parcel.id)}
+          parcel={parcel}
+          couriers={couriers}
+          disabled={disabled}
+          onAssign={courierId => onAssign(String(parcel.id), courierId)}
+        />
+      ))}
+      {disabled ? <ActivityIndicator style={styles.busyIndicator} color={colors.primary} /> : null}
+    </ScrollView>
+  );
+}
+
+function StaffParcelCard({
+  parcel,
+  couriers,
+  disabled,
+  onAssign,
+}: {
+  parcel: Delivery;
+  couriers: StaffCourier[];
+  disabled: boolean;
+  onAssign: (courierId: string) => void;
+}) {
+  const assignedCourier = hasText(parcel.courierId) ? String(parcel.courierId) : '';
+  const [courierId, setCourierId] = useState(assignedCourier);
+
+  useEffect(() => setCourierId(assignedCourier), [assignedCourier]);
+
+  return (
+    <View style={styles.deliveryCard}>
+      <View style={styles.cardHeading}>
+        <View style={styles.cardTitleWrap}>
+          <Text style={styles.trackingNumber}>{String(parcel.trackingNumber ?? parcel.id)}</Text>
+          <Text style={styles.recipient}>To {String(parcel.recipient ?? 'recipient')}</Text>
+        </View>
+        <Text style={styles.statusBadge}>{STATUS_LABELS[String(parcel.status)] ?? String(parcel.status ?? 'Unknown')}</Text>
+      </View>
+      {['GENERAL', 'EXPRESS', 'DIRECT'].includes(String(parcel.deliverySpeed)) ? (
+        <Detail label="Service" value={String(parcel.deliverySpeed)} />
+      ) : null}
+      {hasText(parcel.pickupAddress) ? <Detail label="Pickup" value={String(parcel.pickupAddress)} /> : null}
+      <Detail label="Delivery" value={String(parcel.destination ?? '')} />
+      <Detail label="Courier" value={assignedCourier || 'Unassigned'} />
+      {parcel.targetDeadline != null ? <Detail label="Target" value={formatTarget(parcel.targetDeadline)} /> : null}
+      <Text style={styles.fieldLabel}>Assign courier</Text>
+      <TextInput
+        accessibilityLabel={`Courier ID for ${String(parcel.trackingNumber ?? parcel.id)}`}
+        autoCapitalize="none"
+        autoCorrect={false}
+        editable={!disabled}
+        onChangeText={setCourierId}
+        placeholder="Enter a provisioned courier ID"
+        placeholderTextColor={colors.muted}
+        style={styles.input}
+        value={courierId}
+      />
+      {couriers.length ? (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.courierChoices}>
+          {couriers.map(courier => (
+            <Pressable
+              key={courier.courierId}
+              disabled={disabled}
+              onPress={() => setCourierId(courier.courierId)}
+              style={[styles.courierChoice, courierId === courier.courierId && styles.selectedCourierChoice]}
+            >
+              <Text style={[styles.courierChoiceText, courierId === courier.courierId && styles.selectedCourierChoiceText]}>
+                {courier.courierId}
+              </Text>
+            </Pressable>
+          ))}
+        </ScrollView>
+      ) : (
+        <Text style={styles.emptyText}>No courier accounts are available.</Text>
+      )}
+      <View style={styles.cardActions}>
+        <ActionButton
+          label={assignedCourier ? 'Reassign courier' : 'Assign courier'}
+          disabled={disabled || !courierId.trim() || courierId.trim() === assignedCourier}
+          onPress={() => onAssign(courierId.trim())}
+        />
+      </View>
+    </View>
   );
 }
 
@@ -789,6 +1043,25 @@ const styles = StyleSheet.create({
   signInCard: { backgroundColor: colors.surface, borderRadius: 16, padding: 20, borderWidth: 1, borderColor: colors.border },
   signInTitle: { color: colors.ink, fontSize: 22, fontWeight: '800' },
   signInIntro: { color: colors.muted, marginTop: 6, marginBottom: 18, lineHeight: 20 },
+  roleChoices: { flexDirection: 'row', gap: 8, marginBottom: 14 },
+  roleChoice: { flex: 1, minHeight: 38, justifyContent: 'center', alignItems: 'center', borderRadius: 9, borderWidth: 1, borderColor: colors.border, backgroundColor: '#fff' },
+  selectedRoleChoice: { borderColor: colors.primary, backgroundColor: '#e8eef9' },
+  roleChoiceText: { color: colors.muted, fontSize: 12, fontWeight: '700' },
+  selectedRoleChoiceText: { color: colors.primaryDark },
+  staffMetrics: { flexDirection: 'row', gap: 10, marginBottom: 14 },
+  staffMetric: { flex: 1, padding: 14, borderRadius: 12, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface },
+  staffMetricValue: { color: colors.ink, fontSize: 22, fontWeight: '800' },
+  staffMetricLabel: { color: colors.muted, fontSize: 12, marginTop: 3 },
+  filterChoices: { flexDirection: 'row', gap: 7, marginBottom: 12 },
+  filterButton: { flex: 1, alignItems: 'center', justifyContent: 'center', minHeight: 38, borderRadius: 9, borderWidth: 1, borderColor: colors.border, backgroundColor: '#fff' },
+  selectedFilterButton: { borderColor: colors.primary, backgroundColor: '#e8eef9' },
+  filterButtonText: { color: colors.muted, fontSize: 11, fontWeight: '700' },
+  selectedFilterButtonText: { color: colors.primaryDark },
+  courierChoices: { flexGrow: 0, marginBottom: 5 },
+  courierChoice: { marginRight: 7, marginVertical: 2, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 14, borderWidth: 1, borderColor: colors.border, backgroundColor: '#fff' },
+  selectedCourierChoice: { borderColor: colors.primary, backgroundColor: '#e8eef9' },
+  courierChoiceText: { color: colors.muted, fontSize: 11, fontWeight: '700' },
+  selectedCourierChoiceText: { color: colors.primaryDark },
   input: { backgroundColor: '#fff', borderWidth: 1, borderColor: colors.border, borderRadius: 9, minHeight: 48, paddingHorizontal: 12, color: colors.ink, marginBottom: 10 },
   map: { flex: 1 },
   attribution: { position: 'absolute', right: 7, bottom: 8, backgroundColor: '#ffffffdd', color: '#303030', fontSize: 10, paddingHorizontal: 5, paddingVertical: 3 },
