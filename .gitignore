@@ -1,2 +1,7 @@
 target/
 .env
+node_modules/
+mobile/.expo/
+mobile/dist/
+mobile/android/
+mobile/ios/

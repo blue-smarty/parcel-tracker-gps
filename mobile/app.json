@@ -1,0 +1,50 @@
+{
+  "expo": {
+    "name": "Parcel Tracker Courier",
+    "slug": "parcel-tracker-courier",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.parceltracker.courier"
+    },
+    "android": {
+      "package": "com.parceltracker.courier",
+      "allowBackup": false,
+      "config": {
+        "googleMaps": { "apiKey": "<GOOGLE_MAPS_ANDROID_API_KEY>" }
+      }
+    },
+    "plugins": [
+      "expo-secure-store",
+      [
+        "expo-sqlite",
+        {
+          "useSQLCipher": true
+        }
+      ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Allow Parcel Tracker Courier to scan parcel barcodes.",
+          "microphonePermission": false,
+          "recordAudioAndroid": false
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "cameraPermission": "Allow Parcel Tracker Courier to capture proof-of-delivery photos.",
+          "photosPermission": false,
+          "microphonePermission": false
+        }
+      ],
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Share your location while delivering assigned parcels."
+        }
+      ]
+    ]
+  }
+}
