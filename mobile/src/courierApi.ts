@@ -1,10 +1,14 @@
 import { encode as encodeBase64 } from 'js-base64';
+import Constants, { ExecutionEnvironment } from 'expo-constants';
 import * as SecureStore from 'expo-secure-store';
 
 import { OfflineQueue, type QueuedRequest } from './offlineQueue';
 
-const COURIER_ID_KEY = 'courier-id';
-const COURIER_PASSWORD_KEY = 'courier-password';
+const STORAGE_PREFIX = Constants.executionEnvironment === ExecutionEnvironment.StoreClient
+  ? 'parcel-tracker-expo-go-'
+  : '';
+const COURIER_ID_KEY = `${STORAGE_PREFIX}courier-id`;
+const COURIER_PASSWORD_KEY = `${STORAGE_PREFIX}courier-password`;
 
 export class NetworkError extends Error {
   constructor(message: string) {

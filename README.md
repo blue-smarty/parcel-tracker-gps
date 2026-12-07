@@ -193,7 +193,7 @@ Customer orders are linked to the signed-in customer in the backend and load acr
 Customers can add, edit and delete saved addresses in their address book and select them for pickup or delivery when booking. Addresses are stored with their account and available across browsers. Administrators and dispatchers can open and manage a customer's address book using the customer's account email; customers cannot access another customer's entries. Saved addresses still require the normal route calculation and service-area checks when booking.
 
 ## Mobile Courier App (iOS and Android)
-The Expo project in `mobile/` provides courier sign-in, active deliveries, accept/reject and status actions, navigation handoff, foreground GPS updates, barcode/photo/signature proof capture, and an encrypted offline action queue. The API credentials and SQLCipher key are stored using the platform secure store. See [mobile/README.md](mobile/README.md) for setup, native permissions, TLS configuration, and build guidance.
+The Expo project in `mobile/` provides courier sign-in, active deliveries, accept/reject and status actions, navigation handoff, foreground GPS updates, barcode/photo/signature proof capture, and an encrypted offline action queue. API credentials and queue encryption keys are stored using the platform secure store. See [mobile/README.md](mobile/README.md) for Expo Go setup, native permissions, TLS configuration, and build guidance.
 
 ## Scheduled jobs
 Backend jobs live in `com.parceltracker.scheduler`. Each job is idempotent, logs `start`/`end` with candidate, processed and error counts, and isolates per-parcel errors.

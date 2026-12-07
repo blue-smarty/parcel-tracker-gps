@@ -11,13 +11,14 @@ cd mobile
 cp .env.example .env
 # Set EXPO_PUBLIC_API_URL in .env to your backend origin.
 npm install
-npm run android
-# or npm run ios on macOS
+npm run start:go
 ```
 
-Use an HTTPS backend URL for physical devices and release builds. The default development URL is `http://10.0.2.2:8080` for an Android emulator and `http://127.0.0.1:8080` for an iOS simulator. A physical device needs a host address it can reach. Android debug builds allow local cleartext traffic; release builds and iOS block plain HTTP by default, so use HTTPS or configure a development-only exception for local testing.
+Install Expo Go compatible with SDK 58 on the phone and scan the QR code. On iOS, use the Camera app; on Android, use the scanner in Expo Go. The phone and development machine need network access to each other; if LAN discovery fails, use `npx expo start --go --tunnel`.
 
-The offline queue uses SQLCipher through `expo-sqlite`, with its encryption key stored in the platform secure store. SQLCipher requires a native development or release build; Expo Go does not include the configured SQLCipher native binary. The `android` and `ios` scripts create and run a local native development build; installing the relevant platform toolchain is required. After installing the development build, use `npm start` to start Metro for subsequent sessions. The app configuration generates camera and foreground-location permission descriptions for both platforms.
+Use an HTTPS backend URL for physical devices and release builds. The default development URL is `http://10.0.2.2:8080` for an Android emulator and `http://127.0.0.1:8080` for an iOS simulator; neither points to the development machine from a phone. A physical device needs an HTTPS host address it can reach. Android debug builds allow local cleartext traffic; release builds and iOS block plain HTTP by default, so use HTTPS or configure a development-only exception for local testing.
+
+For a native development build, run `npm run android` or `npm run ios` on macOS with the corresponding platform toolchain installed. After installing it, use `npm start` for subsequent Metro sessions. Native builds use SQLCipher for the offline queue; Expo Go uses AES-GCM-encrypted queue entries instead because it does not include SQLCipher. Both keep encryption keys in the platform secure store. Expo Go and native builds have separate device storage, so queued actions and saved credentials are not transferred between them. Expo Go is for development, not production deployments.
 
 ## Backend accounts and security
 

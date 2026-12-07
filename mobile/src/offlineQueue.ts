@@ -1,6 +1,9 @@
 import * as Crypto from 'expo-crypto';
 import * as SecureStore from 'expo-secure-store';
 import * as SQLite from 'expo-sqlite';
+import Constants, { ExecutionEnvironment } from 'expo-constants';
+
+import { ExpoGoQueue } from './expoGoQueue';
 
 export type QueuedRequest = {
   id: number;
@@ -15,12 +18,17 @@ const DATABASE_NAME = 'courier-offline.db';
 export class OfflineQueue {
   private courierId: string | null = null;
   private databasePromise: Promise<SQLite.SQLiteDatabase> | null = null;
+  private expoGoQueue = Constants.executionEnvironment === ExecutionEnvironment.StoreClient
+    ? new ExpoGoQueue()
+    : null;
 
   useCourier(courierId: string): void {
     this.courierId = courierId;
+    this.expoGoQueue?.useCourier(courierId);
   }
 
   async enqueue(request: Omit<QueuedRequest, 'id'>): Promise<void> {
+    if (this.expoGoQueue) return this.expoGoQueue.enqueue(request);
     const courierId = this.requireCourier();
     const database = await this.database();
     await database.runAsync(
@@ -33,6 +41,7 @@ export class OfflineQueue {
   }
 
   async first(): Promise<QueuedRequest | null> {
+    if (this.expoGoQueue) return this.expoGoQueue.first();
     const courierId = this.requireCourier();
     const database = await this.database();
     const request = await database.getFirstAsync<{
@@ -52,6 +61,7 @@ export class OfflineQueue {
   }
 
   async removeFirst(): Promise<void> {
+    if (this.expoGoQueue) return this.expoGoQueue.removeFirst();
     const request = await this.first();
     if (!request) return;
     const database = await this.database();
@@ -59,6 +69,7 @@ export class OfflineQueue {
   }
 
   async length(): Promise<number> {
+    if (this.expoGoQueue) return this.expoGoQueue.length();
     const courierId = this.requireCourier();
     const database = await this.database();
     const result = await database.getFirstAsync<{ count: number }>(
