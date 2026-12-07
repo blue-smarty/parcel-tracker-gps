@@ -23,6 +23,8 @@ export class CourierApi {
   private courierId: string | null = null;
   private password: string | null = null;
   private csrfToken: string | null = null;
+  private csrfRequest: Promise<string> | null = null;
+  private sessionGeneration = 0;
   private flushPromise: Promise<void> | null = null;
 
   constructor(baseUrl: string, queue: OfflineQueue) {
@@ -45,6 +47,7 @@ export class CourierApi {
   }
 
   async signIn(courierId: string, password: string): Promise<void> {
+    this.clearCsrf();
     this.courierId = courierId.trim();
     this.password = password;
     try {
@@ -58,7 +61,7 @@ export class CourierApi {
     } catch (error) {
       this.courierId = null;
       this.password = null;
-      this.csrfToken = null;
+      this.clearCsrf();
       throw error;
     }
     try {
@@ -68,7 +71,7 @@ export class CourierApi {
     } catch (error) {
       this.courierId = null;
       this.password = null;
-      this.csrfToken = null;
+      this.clearCsrf();
       await SecureStore.deleteItemAsync(COURIER_ID_KEY);
       await SecureStore.deleteItemAsync(COURIER_PASSWORD_KEY);
       throw error;
@@ -80,7 +83,7 @@ export class CourierApi {
     await SecureStore.deleteItemAsync(COURIER_PASSWORD_KEY);
     this.courierId = null;
     this.password = null;
-    this.csrfToken = null;
+    this.clearCsrf();
   }
 
   deliveries(): Promise<Record<string, unknown>[]> {
@@ -166,29 +169,68 @@ export class CourierApi {
       Authorization: `Basic ${credential}`,
       'Content-Type': 'application/json',
     };
-    if (method.toUpperCase() !== 'GET') {
-      this.csrfToken ??= await this.fetchCsrfToken(credential);
-      headers['X-XSRF-TOKEN'] = this.csrfToken;
-      headers.Cookie = `XSRF-TOKEN=${this.csrfToken}`;
+    const needsCsrf = method.toUpperCase() !== 'GET';
+    if (needsCsrf) {
+      headers['X-XSRF-TOKEN'] = await this.getCsrfToken(credential);
     }
 
-    let response: Response;
-    try {
-      response = await fetch(`${this.baseUrl}${path}`, {
-        method,
-        headers,
-        body: body === undefined ? undefined : JSON.stringify(body),
-      });
-    } catch (error) {
-      throw new NetworkError(`Network request failed: ${String(error)}`);
+    const sendRequest = async (): Promise<Response> => {
+      try {
+        return await fetch(`${this.baseUrl}${path}`, {
+          method,
+          headers,
+          credentials: 'include',
+          body: body === undefined ? undefined : JSON.stringify(body),
+        });
+      } catch (error) {
+        throw new NetworkError(`Network request failed: ${String(error)}`);
+      }
+    };
+
+    let response = await sendRequest();
+    let responseBody = await response.text();
+    if (needsCsrf && response.status === 403 && this.isCsrfError(responseBody)) {
+      if (this.csrfToken === headers['X-XSRF-TOKEN']) this.csrfToken = null;
+      headers['X-XSRF-TOKEN'] = await this.getCsrfToken(credential);
+      response = await sendRequest();
+      responseBody = await response.text();
     }
     if (!response.ok) {
-      if (response.status === 403) this.csrfToken = null;
-      const responseBody = await response.text();
+      if (response.status === 403 && this.isCsrfError(responseBody)
+          && this.csrfToken === headers['X-XSRF-TOKEN']) this.csrfToken = null;
       throw new Error(`Request failed (${response.status}): ${responseBody}`);
     }
-    const responseBody = await response.text();
     return (responseBody ? JSON.parse(responseBody) : null) as T;
+  }
+
+  private isCsrfError(body: string): boolean {
+    try {
+      return (JSON.parse(body) as { code?: string } | null)?.code === 'CSRF_INVALID';
+    } catch {
+      return false;
+    }
+  }
+
+  private clearCsrf(): void {
+    this.sessionGeneration++;
+    this.csrfToken = null;
+    this.csrfRequest = null;
+  }
+
+  private getCsrfToken(credential: string): Promise<string> {
+    if (this.csrfToken) return Promise.resolve(this.csrfToken);
+    if (!this.csrfRequest) {
+      const generation = this.sessionGeneration;
+      const request = this.fetchCsrfToken(credential).then((token) => {
+        if (generation !== this.sessionGeneration) throw new Error('Courier session changed.');
+        this.csrfToken = token;
+        return token;
+      }).finally(() => {
+        if (this.csrfRequest === request) this.csrfRequest = null;
+      });
+      this.csrfRequest = request;
+    }
+    return this.csrfRequest;
   }
 
   private async fetchCsrfToken(credential: string): Promise<string> {
@@ -196,6 +238,8 @@ export class CourierApi {
     try {
       response = await fetch(`${this.baseUrl}/api/csrf`, {
         headers: { Authorization: `Basic ${credential}` },
+        credentials: 'include',
+        cache: 'no-store',
       });
     } catch (error) {
       throw new NetworkError(`Could not get a request token: ${String(error)}`);
