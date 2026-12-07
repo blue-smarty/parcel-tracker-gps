@@ -10,7 +10,10 @@
     },
     "android": {
       "package": "com.parceltracker.courier",
-      "allowBackup": false
+      "allowBackup": false,
+      "config": {
+        "googleMaps": { "apiKey": "<GOOGLE_MAPS_ANDROID_API_KEY>" }
+      }
     },
     "plugins": [
       "expo-secure-store",
