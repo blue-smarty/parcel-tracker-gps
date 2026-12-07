@@ -1,0 +1,16 @@
+{
+  "expo": {
+    "name": "Parcel Tracker Admin",
+    "slug": "parcel-tracker-admin",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.parceltracker.admin"
+    },
+    "android": {
+      "package": "com.parceltracker.admin",
+      "allowBackup": false
+    }
+  }
+}

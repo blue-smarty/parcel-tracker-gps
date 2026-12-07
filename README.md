@@ -1,6 +1,6 @@
 # Parcel Tracker GPS
 
-Real-time GPS parcel tracking: Spring Boot + PostgreSQL backend, browser-based customer, courier and dispatch portals, and a mobile courier app.
+Real-time GPS parcel tracking: Spring Boot + PostgreSQL backend, browser-based customer, courier and dispatch portals, and separate mobile courier and admin apps.
 
 ## Run
 Requires JDK 17+, Maven and PostgreSQL 16+. Install PostgreSQL directly on your computer (no Docker required), then start its service:
@@ -194,6 +194,9 @@ Customers can add, edit and delete saved addresses in their address book and sel
 
 ## Mobile Courier App (iOS and Android)
 The Expo project in `mobile/` provides courier sign-in, active deliveries, accept/reject and status actions, navigation handoff, foreground GPS updates, barcode/photo/signature proof capture, and an encrypted offline action queue. API credentials and queue encryption keys are stored using the platform secure store. See [mobile/README.md](mobile/README.md) for Expo Go setup, native permissions, TLS configuration, and build guidance.
+
+## Mobile Admin App (iOS and Android)
+The separate Expo project in `admin-mobile/` opens the existing admin portal and its role-checked sign-in. See [admin-mobile/README.md](admin-mobile/README.md) for HTTPS configuration and setup.
 
 ## Scheduled jobs
 Backend jobs live in `com.parceltracker.scheduler`. Each job is idempotent, logs `start`/`end` with candidate, processed and error counts, and isolates per-parcel errors.
