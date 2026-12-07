@@ -1,6 +1,6 @@
 # Parcel Tracker GPS
 
-Real-time GPS parcel tracking: Spring Boot + PostgreSQL backend, browser-based customer, courier and dispatch portals, and a mobile courier app.
+Real-time GPS parcel tracking: Spring Boot + PostgreSQL backend, browser-based customer, courier, admin and dispatch portals, plus an iOS/Android app for couriers, administrators and dispatchers.
 
 ## Run
 Requires JDK 17+, Maven and PostgreSQL 16+. Install PostgreSQL directly on your computer (no Docker required), then start its service:
