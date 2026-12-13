@@ -46,7 +46,35 @@ Open [http://localhost:8080](http://localhost:8080) and use **Create account** f
 
 From the dispatch workspace, an administrator or dispatcher can select **New ad hoc delivery** to build a parcel from item tiles, adjust its dimensions and weight, calculate a driving route and estimate, and select a provisioned courier. The parcel is created and assigned in one request, appears in the dispatch queue and is offered to the courier for acceptance. Ad hoc parcels are not linked to a customer account. This creates a parcel, not a separate scheduled pickup request.
 
-Administrators can choose driving-route per-kilometre pricing or configure fixed distance charges for straight-line pickup-to-delivery bands. Radius estimates use geocoded pickup and delivery addresses; the last band applies to all longer trips. Base, weight and same-day charges continue to apply. Payments remain simulated and no charge is collected.
+Administrators can choose driving-route per-kilometre pricing or configure fixed distance charges for straight-line pickup-to-delivery bands. Radius estimates use geocoded pickup and delivery addresses; the last band applies to all longer trips. Base, weight and same-day charges continue to apply. Stripe Checkout can optionally collect payment for customer card bookings; ad hoc and cash-on-delivery bookings do not collect payment online.
+
+## Stripe Checkout
+
+Stripe is **disabled by default**. When enabled, customer card bookings are priced in AUD using a fresh server-side TomTom route and the configured rates. Stripe displays the final amount before the customer pays. Card bookings are held out of dispatch until Stripe confirms payment; an abandoned or failed payment can be resumed from the customer's delivery history. The configured area courier is assigned after payment if still available and within capacity; otherwise the paid job enters dispatch unassigned. Cash-on-delivery remains available without online payment. Demo card options remain when Stripe is disabled.
+
+Choose **test** or **live** mode for an entire deployment; do not point both modes at the same database or switch modes while payments are outstanding. Use separate Stripe test/live keys, webhook signing secrets, databases, and deployment secrets. Never commit keys, put secret keys in browser code, or paste them into chat. Configure the following on the backend using your hosting provider's secret manager or protected environment:
+
+| Variable | Value |
+|---|---|
+| `PARCEL_STRIPE_MODE` | `test` or `live` (`disabled` by default) |
+| `STRIPE_SECRET_KEY` | Corresponding Stripe secret or restricted key (`sk_test_...`/`rk_test_...` or `sk_live_...`/`rk_live_...`) |
+| `STRIPE_WEBHOOK_SECRET` | Signing secret for this mode's webhook endpoint (`whsec_...`) |
+| `PARCEL_PUBLIC_ORIGIN` | Public site origin, e.g. `https://example.com`, without a path |
+| `TOMTOM_API_KEY` | Server-side TomTom Search and Routing key |
+
+For an interactive local test shell, secret values can be entered without putting them in shell history:
+
+```bash
+read -rs -p 'Stripe test secret key: ' STRIPE_SECRET_KEY; echo
+read -rs -p 'Stripe webhook signing secret: ' STRIPE_WEBHOOK_SECRET; echo
+export STRIPE_SECRET_KEY STRIPE_WEBHOOK_SECRET
+export PARCEL_STRIPE_MODE=test
+export PARCEL_PUBLIC_ORIGIN=http://localhost:8080
+```
+
+Set the normal database and TomTom variables too, then start the backend from that shell. For local testing, use the Stripe CLI to forward events to `localhost:8080/api/payments/stripe/webhook`; use the CLI's printed signing secret. In a deployed environment, configure a Stripe webhook at `https://<your-domain>/api/payments/stripe/webhook` for `checkout.session.completed`, `checkout.session.async_payment_succeeded` and `checkout.session.async_payment_failed`, and use that endpoint's signing secret. HTTPS is required outside localhost test mode. Make sure your proxy forwards the unmodified request body and `Stripe-Signature` header, and allows Stripe to reach the endpoint.
+
+Before enabling live mode, verify successful, failed, abandoned, retried and duplicate payment events in Stripe test mode, including delayed webhook delivery and application restarts. Configure TLS, backups, monitoring and alerts for failed webhooks, and reconcile Stripe transactions against the `stripe_payments` records. Stripe bookings cannot be deleted through the application because their payment records must be retained. Refunds, disputes, tax calculation, invoices and production support workflows are not automated here; handle and reconcile them in Stripe and your operational processes. Do not rely on the booking-details popup as a payment receipt. Complete a security and privacy review before a live deployment.
 
 ## Backhaul planning
 The browser backhaul workspace (`/backhaul.html`) supports customer or dispatcher freight postings, dispatcher truck profiles and lane rate floors, return-load offers/counters, and courier-submitted fatigue availability. Delivered parcels with active truck profiles are turned into empty legs by a scheduled scan. Offer checks compare load mass/dimensions with the registered truck envelope, enforce the configured rate floor and delivery window, and block matching when the latest Standard Hours availability report is missing, stale, or insufficient. Compliance check outcomes and their input facts are append-only in PostgreSQL. The mobile courier app is not yet connected to the backhaul endpoints.
@@ -55,7 +83,7 @@ This is operational decision support, not a certification of CoR or NHVAS compli
 
 **Credit applications:** In the admin area, open **Credit applications** and enter an existing customer's account email to create a link. Copy and share it securely; it is displayed only once, expires after seven days and can only be used by that signed-in customer. Creating a replacement invalidates the previous link. The customer supplies business name, contact details and a requested limit; an administrator must approve or reject it. Administrators may revoke an approval and invite the customer again. Approval and revocation events record the actor and time in `credit_account_events`; submitted applications retain their review history in `credit_applications`.
 
-Dispatch displays the linked customer's **current** approved-credit status separately from the booking's chosen demo payment option. An unlinked ad hoc delivery has no customer classification. No approved credit does not establish that an account is cash/card. The requested limit is not an approved limit: there is no credit-limit enforcement, invoicing, payment processing or credit assessment.
+Dispatch displays the linked customer's **current** approved-credit status separately from the booking's chosen payment option. An unlinked ad hoc delivery has no customer classification. No approved credit does not establish that an account is cash/card. The requested limit is not an approved limit: there is no credit-limit enforcement, invoicing, credit-account payment processing or credit assessment.
 
 Use HTTPS outside localhost and protect the database and backups, including encryption at rest and restricted access. Customer account email addresses are not verified; independently confirm account ownership before inviting or approving a customer. Application details are stored in PostgreSQL and accessible to administrators; dispatchers see only the classification. Invitation tokens are random, stored only as hashes, and removed on submission or replacement. Do not collect card or bank details in the application. Review your retention and privacy obligations before production use.
 
@@ -120,7 +148,7 @@ The Spring Boot backend serves the website from `backend/src/main/resources/stat
 |------|----------|---------|
 | `/` | Everyone | Landing page with an account-free parcel quote calculator, plus links to sign in or register |
 | `/login.html` | Everyone | Sign in (customers and admins) or create a customer account; signed-in users are routed to their portal |
-| `/customer.html` | Customers | Parcel builder with item selection, route calculation, live price estimate, order tracking, demo receipt and support request |
+| `/customer.html` | Customers | Parcel builder, route calculation, Stripe Checkout when configured, order tracking and demo support request |
 | `/courier.html` | Couriers | Assigned deliveries, delivery actions and browser notification opt-in |
 | `/book.html` | Customers | Redirects to the customer portal |
 | `/admin.html` | Admins | Configure delivery pricing and service levels, and manage dispatcher accounts |
@@ -132,7 +160,7 @@ Address suggestions are requested from the same-origin `/api/address-suggestions
 
 The homepage quote calculator accepts origin, destination and parcel weight and dimensions, then displays a route-based estimate without creating an account or booking a delivery. Public route lookups are limited to 10 requests per client address per minute. A quote is an estimate only; booking and customer tracking still require a customer account.
 
-**Driving route:** set `TOMTOM_API_KEY` to a TomTom API key with access to the Search and Routing APIs (do not commit it), then restart the backend. In the parcel builder at `/customer.html` or the admin ad hoc delivery page, enter both addresses and select **Calculate driving route** to display the distance, driving time and route. Addresses are sent to TomTom for geocoding and routing; verify the matched route before booking. A successful route lookup is required to book through the parcel builder. The key stays on the server. Booking prices are demo estimates based on the calculated distance.
+**Driving route:** set `TOMTOM_API_KEY` to a TomTom API key with access to the Search and Routing APIs (do not commit it), then restart the backend. In the parcel builder at `/customer.html` or the admin ad hoc delivery page, enter both addresses and select **Calculate driving route** to display the distance, driving time and route. Addresses are sent to TomTom for geocoding and routing; verify the matched route before booking. A successful route lookup is required to book through the parcel builder. The key stays on the server. The displayed price is an estimate; for Stripe bookings the server recalculates the route and price before Checkout.
 
 **Courier suggested route:** The browser courier page requests location permission and suggests an approximate route for up to nine active deliveries, with pickup before delivery. It prioritizes fewer estimated late deliveries, then distance along TomTom's fastest driving routes, using current travel-time estimates and five minutes at each stop. Pickup-based targets are measured from estimated pickup completion. It recalculates when stops or targets change while the page is open; **Optimize route** recalculates from a fresh location. Times and routes are estimates, not guarantees; the bounded search may not find the best order, and does not consider service priority or provide turn-by-turn navigation. Location and stop addresses are sent to TomTom; Search and Matrix Routing v2 access and browser location permission are required. A calculation can make up to 18 geocoding requests and four matrix requests, each containing up to 100 route pairs. The mobile app does not show this route.
 
@@ -188,7 +216,7 @@ The request endpoint responds identically for existing and unknown accounts. Res
 
 Admins can alternatively save the SMTP host, port, username, sender address and TLS mode in **Admin settings**. Saved settings override the deployment mail host configuration for password-reset messages immediately; **Use deployment settings** removes the override. The password is never saved in the database or returned by the API and must still be provided as `SPRING_MAIL_PASSWORD` on every backend instance. Authentication requires TLS or STARTTLS. Password recovery enablement and the reset URL remain deployment settings. Protect admin access and use a dedicated SMTP credential: an administrator can change the destination mail server.
 
-Customer orders are linked to the signed-in customer in the backend and load across browsers; demo support requests and courier ID suggestions still use local storage. Dispatch assignment and parcel-wide listing require admin or dispatcher authentication. Pricing, receipt, and support features are demos. Do not expose this portal or backend to the public internet without production payment/support integrations.
+Customer orders are linked to the signed-in customer in the backend and load across browsers; demo support requests and courier ID suggestions still use local storage. Dispatch assignment and parcel-wide listing require admin or dispatcher authentication. Support and the booking-details popup remain demos, and cash/ad hoc payments are not collected online. Do not expose this portal or backend publicly without the production controls and operational processes described above.
 
 Customers can add, edit and delete saved addresses in their address book and select them for pickup or delivery when booking. Addresses are stored with their account and available across browsers. Administrators and dispatchers can open and manage a customer's address book using the customer's account email; customers cannot access another customer's entries. Saved addresses still require the normal route calculation and service-area checks when booking.
 

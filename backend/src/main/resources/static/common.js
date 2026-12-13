@@ -7,7 +7,7 @@ window.PP = (() => {
   const terminalStatuses = new Set(['DELIVERED', 'FAILED', 'RETURNED', 'CANCELLED']);
   const state = { csrfToken: null, csrfRequest: null };
   const byId = id => document.getElementById(id);
-  const money = value => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(Number(value) || 0);
+  const money = value => new Intl.NumberFormat('en-AU', { style: 'currency', currency: 'AUD' }).format(Number(value) || 0);
   const text = value => value == null || value === '' ? '—' : String(value);
   const statusText = value => text(value).replaceAll('_', ' ');
   const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, char => ({

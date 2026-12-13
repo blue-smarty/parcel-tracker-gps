@@ -16,9 +16,13 @@ import java.util.UUID;
 import org.springframework.stereotype.Service;
 import com.parceltracker.repository.ParcelRepository;
 import org.springframework.transaction.annotation.Transactional;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 @Service
 public class ParcelService {
+    private static final Logger log = LoggerFactory.getLogger(ParcelService.class);
+    public record PendingPayment(Parcel parcel, String suggestedCourier) {}
     private final ParcelRepository repository;
     private final DemoPricingService pricing;
     private final ServiceAreaService serviceArea;
@@ -41,6 +45,9 @@ public class ParcelService {
 
     @Transactional
     public Parcel create(Parcel parcel, String customerEmail) {
+        if ("STRIPE".equals(parcel.getPaymentMethod())) {
+            throw new IllegalArgumentException("Use Stripe Checkout for card payments.");
+        }
         operationalSettings.validateParcel(parcel);
         String courierId = serviceArea.requireDelivery(parcel.getPickupAddress(), parcel.getDestination());
         prepareNewParcel(parcel, customerEmail);
@@ -48,6 +55,44 @@ public class ParcelService {
         parcel.setCourierId(courierId);
         Parcel saved = repository.save(parcel);
         push.deliveryChanged(saved.getCourierId());
+        return saved;
+    }
+
+    @Transactional
+    public PendingPayment createAwaitingPayment(Parcel parcel, String customerEmail) {
+        operationalSettings.validateParcel(parcel);
+        String suggestedCourier = serviceArea.requireDelivery(parcel.getPickupAddress(), parcel.getDestination());
+        prepareNewParcel(parcel, customerEmail);
+        parcel.setPaymentMethod("STRIPE");
+        parcel.setStatus(ParcelStatus.AWAITING_PAYMENT);
+        parcel.setTargetDeadline(null);
+        return new PendingPayment(repository.save(parcel), suggestedCourier);
+    }
+
+    @Transactional
+    public Parcel releasePaidParcel(Parcel parcel, String suggestedCourier) {
+        if (parcel.getStatus() != ParcelStatus.AWAITING_PAYMENT) return parcel;
+        Instant now = Instant.now();
+        parcel.setStatus(ParcelStatus.CREATED);
+        parcel.setUpdatedAt(now);
+        if (suggestedCourier != null && !suggestedCourier.isBlank()) {
+            if (couriers.existsById(suggestedCourier)) {
+                try {
+                    ensureCourierCapacity(suggestedCourier, parcel, parcel.getId());
+                    parcel.setCourierId(suggestedCourier);
+                } catch (IllegalArgumentException | IllegalStateException ex) {
+                    log.warn("Paid parcel {} requires manual assignment: {}", parcel.getTrackingNumber(), ex.getMessage());
+                }
+            } else {
+                log.warn("Paid parcel {} requires manual assignment because its configured courier is unavailable.",
+                        parcel.getTrackingNumber());
+            }
+        }
+        if ("BOOKING".equals(parcel.getTargetStart()) && parcel.getTargetMinutes() != null) {
+            parcel.setTargetDeadline(now.plusSeconds(parcel.getTargetMinutes() * 60L));
+        }
+        Parcel saved = repository.save(parcel);
+        if (saved.getCourierId() != null) push.deliveryChanged(saved.getCourierId());
         return saved;
     }
 
@@ -101,7 +146,7 @@ public class ParcelService {
     }
 
     public List<Parcel> findAll() {
-        return repository.findAll();
+        return repository.findAll().stream().filter(parcel -> parcel.getStatus() != ParcelStatus.AWAITING_PAYMENT).toList();
     }
 
     public List<Parcel> findByCustomerEmail(String customerEmail) {
@@ -116,6 +161,7 @@ public class ParcelService {
     @Transactional
     public Parcel update(String id, Parcel changes) {
         Parcel existing = get(id);
+        requireDispatchable(existing);
         String oldCourier = existing.getCourierId();
         if (changes.getDestination() != null) serviceArea.requireDestination(changes.getDestination());
         if (changes.getSender() != null) existing.setSender(changes.getSender());
@@ -139,6 +185,10 @@ public class ParcelService {
 
     public void delete(String id) {
         Parcel existing = get(id);
+        requireDispatchable(existing);
+        if ("STRIPE".equals(existing.getPaymentMethod())) {
+            throw new IllegalStateException("Stripe bookings cannot be deleted because payment records must be retained.");
+        }
         repository.deleteById(id);
         push.deliveryChanged(existing.getCourierId());
     }
@@ -150,6 +200,7 @@ public class ParcelService {
     @Transactional
     public Parcel assignCourier(String id, String courierId) {
         Parcel parcel = get(id);
+        requireDispatchable(parcel);
         ensureCourierCapacity(courierId, parcel, id);
         String oldCourier = parcel.getCourierId();
         parcel.setCourierId(courierId);
@@ -159,7 +210,14 @@ public class ParcelService {
             push.deliveryChanged(oldCourier);
             push.deliveryChanged(saved.getCourierId());
         }
+
         return saved;
+    }
+
+    public static void requireDispatchable(Parcel parcel) {
+        if (parcel.getStatus() == ParcelStatus.AWAITING_PAYMENT) {
+            throw new IllegalStateException("This delivery is awaiting payment.");
+        }
     }
 
     private void ensureCourierCapacity(String courierId, Parcel incoming, String excludedParcelId) {
