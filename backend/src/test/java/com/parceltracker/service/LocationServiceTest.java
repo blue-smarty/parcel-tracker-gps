@@ -42,6 +42,15 @@ class LocationServiceTest {
     }
 
     @Test
+    void cannotUpdateLocationForUnpaidBooking() {
+        Parcel parcel = new Parcel();
+        parcel.setStatus(ParcelStatus.AWAITING_PAYMENT);
+        when(repo.findById("1")).thenReturn(Optional.of(parcel));
+        assertThrows(IllegalStateException.class, () -> service.updateLocation("1", new Location(10.0, 20.0, null)));
+        verify(repo, never()).save(any());
+    }
+
+    @Test
     void createGeneratesTrackingNumber() {
         when(repo.save(any(Parcel.class))).thenAnswer(i -> i.getArgument(0));
         Parcel p = new Parcel();

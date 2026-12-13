@@ -20,6 +20,72 @@ import java.util.Optional;
 
 class ParcelServiceTest {
     @Test
+    void assignsConfiguredCourierOnlyAfterPaymentAndOnlyWithCapacity() {
+        ParcelRepository repository = mock(ParcelRepository.class);
+        CourierAccountRepository couriers = mock(CourierAccountRepository.class);
+        CourierPushService push = mock(CourierPushService.class);
+        ServiceAreaService area = mock(ServiceAreaService.class);
+        when(area.requireDelivery(any(), any())).thenReturn("courier-1");
+        when(repository.save(any(Parcel.class))).thenAnswer(call -> call.getArgument(0));
+        when(couriers.existsById("courier-1")).thenReturn(true);
+        CourierAccount account = new CourierAccount("courier-1", "hash");
+        account.setMaxActiveParcels(1);
+        account.setMaxPayloadWeightKg(100.0);
+        when(couriers.findForCapacityCheck("courier-1")).thenReturn(Optional.of(account));
+        ParcelService service = new ParcelService(repository, mock(DemoPricingService.class), area, push,
+                mock(ServiceLevelSettingsRepository.class), couriers, mock(OperationalSettingsService.class));
+
+        Parcel pending = new Parcel();
+        pending.setWeightKg(1.0);
+        var reservation = service.createAwaitingPayment(pending, "customer@example.com");
+        assertEquals(ParcelStatus.AWAITING_PAYMENT, pending.getStatus());
+        assertNull(pending.getCourierId());
+        verifyNoInteractions(push);
+
+        service.releasePaidParcel(pending, reservation.suggestedCourier());
+        assertEquals(ParcelStatus.CREATED, pending.getStatus());
+        assertEquals("courier-1", pending.getCourierId());
+        verify(push).deliveryChanged("courier-1");
+        service.releasePaidParcel(pending, reservation.suggestedCourier());
+        verify(push, times(1)).deliveryChanged("courier-1");
+
+        Parcel full = new Parcel();
+        full.setId("pending");
+        full.setStatus(ParcelStatus.AWAITING_PAYMENT);
+        full.setWeightKg(1.0);
+        Parcel active = new Parcel();
+        active.setId("active");
+        when(repository.findByCourierIdAndStatusNotIn(eq("courier-1"), any()))
+                .thenReturn(java.util.List.of(active));
+        service.releasePaidParcel(full, "courier-1");
+        assertEquals(ParcelStatus.CREATED, full.getStatus());
+        assertNull(full.getCourierId());
+    }
+
+    @Test
+    void unpaidParcelsAreHeldFromDispatchAndCannotBeChanged() {
+        ParcelRepository repository = mock(ParcelRepository.class);
+        Parcel pending = new Parcel();
+        pending.setStatus(ParcelStatus.AWAITING_PAYMENT);
+        Parcel ready = new Parcel();
+        when(repository.findAll()).thenReturn(java.util.List.of(pending, ready));
+        when(repository.findById("pending")).thenReturn(Optional.of(pending));
+        ParcelService service = new ParcelService(repository,
+                mock(DemoPricingService.class), mock(ServiceAreaService.class), mock(CourierPushService.class),
+                mock(ServiceLevelSettingsRepository.class), mock(CourierAccountRepository.class),
+                mock(OperationalSettingsService.class));
+
+        assertEquals(java.util.List.of(ready), service.findAll());
+        assertThrows(IllegalStateException.class, () -> service.assignCourier("pending", "courier"));
+        assertThrows(IllegalStateException.class, () -> service.update("pending", new Parcel()));
+        assertThrows(IllegalStateException.class, () -> service.delete("pending"));
+        ready.setPaymentMethod("STRIPE");
+        when(repository.findById("paid")).thenReturn(Optional.of(ready));
+        assertThrows(IllegalStateException.class, () -> service.delete("paid"));
+        verify(repository, never()).deleteById(anyString());
+    }
+
+    @Test
     void snapshotsBookingTargetAndDiscardsClientDeadline() {
         ParcelRepository repository = mock(ParcelRepository.class);
         ServiceLevelSettingsRepository levels = mock(ServiceLevelSettingsRepository.class);

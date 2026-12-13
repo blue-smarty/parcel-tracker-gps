@@ -185,4 +185,15 @@ class ParcelAdminAuthorizationTest {
 
         verifyNoInteractions(service);
     }
+
+    @Test
+    void stripeCannotBeClaimedThroughOrdinaryParcelCreationWhenDisabled() throws Exception {
+        for (String role : new String[] {"CUSTOMER", "ADMIN"}) {
+            mvc.perform(post("/api/parcels").with(user("user").roles(role)).with(csrf())
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content("{\"sender\":\"A\",\"recipient\":\"B\",\"paymentMethod\":\"STRIPE\"}"))
+                    .andExpect(status().isBadRequest());
+        }
+        verifyNoInteractions(service);
+    }
 }

@@ -100,7 +100,7 @@
                 <label>Delivery window<select id="scheduledWindow"></select></label>
                 <p id="bookingScheduleNote" class="field-note"></p>
               </div>
-              <label class="payment-field">Payment (demo)
+              <label class="payment-field"><span id="paymentLabel">Payment (demo)</span>
                 <select id="paymentChoice"><option value="DEMO_CARD">Demo card</option><option value="DEMO_MOBILE_WALLET">Demo mobile wallet</option><option value="CASH_ON_DELIVERY">Cash on delivery</option></select>
               </label>
             </section>
@@ -115,8 +115,8 @@
               <div><dt>Speed</dt><dd id="ticketSpeed">General</dd></div>
             </dl>
             <div class="ticket-total"><span>Estimated price</span><strong id="ticketPrice">$—</strong></div>
-            <p class="field-note">Demo estimate only. It is not a quote and no payment is collected.</p>
-            <button id="submitBooking" class="button button-primary full-button" type="submit" form="builderForm">Book delivery <span>→</span></button>
+            <p id="paymentNote" class="field-note">Demo estimate only. It is not a quote and no payment is collected.</p>
+            <button id="submitBooking" class="button button-primary full-button" type="submit" form="builderForm" disabled>Book delivery <span>→</span></button>
             <p id="builderMessage" class="form-message" role="status" aria-live="polite"></p>
           </aside>
         </div>
@@ -147,6 +147,7 @@
               <div id="customerMap" class="map-canvas map-empty"><div class="map-grid"></div><span class="map-empty-label">Live location will appear when GPS is available</span></div>
               <div id="trackingDetails" class="tracking-details">Select a delivery to see its route and status.</div>
               <div class="tracking-actions">
+                <button id="payPendingButton" class="button button-primary" type="button" hidden>Resume payment</button>
                 <button id="receiptButton" class="button button-quiet" type="button" disabled>View receipt</button>
                 <button id="supportButton" class="button button-quiet" type="button" disabled>Contact demo support</button>
               </div>
@@ -156,7 +157,7 @@
         </section>
       </section>
     </main>
-    <footer><span>PARCELPILOT <b>·</b> DEMO OPERATIONS</span><span>Payments are simulated.</span></footer>
+    <footer><span>PARCELPILOT</span><span id="paymentFooter">Payment options loading.</span></footer>
   </div>
 </body>
 </html>

@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.Map;
 import org.springframework.http.HttpStatus;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
@@ -19,6 +20,8 @@ import org.springframework.web.bind.annotation.*;
 public class ParcelController {
     private final ParcelService service;
     private final CourierAccountRepository couriers;
+    @Value("${parcel.stripe.mode:disabled}")
+    private String stripeMode;
 
     public ParcelController(ParcelService service, CourierAccountRepository couriers) {
         this.service = service;
@@ -28,6 +31,13 @@ public class ParcelController {
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public Parcel create(@Valid @RequestBody Parcel parcel, Authentication authentication) {
+        if ("STRIPE".equals(parcel.getPaymentMethod())) {
+            throw new IllegalArgumentException("Use Stripe Checkout for card payments.");
+        }
+        if (isCustomer(authentication) && !"disabled".equals(stripeMode.trim())
+                && !"CASH_ON_DELIVERY".equals(parcel.getPaymentMethod())) {
+            throw new IllegalArgumentException("Use Stripe Checkout for card payments.");
+        }
         String customerEmail = isCustomer(authentication) ? authentication.getName() : null;
         return service.create(parcel, customerEmail);
     }
@@ -118,8 +128,8 @@ public class ParcelController {
         return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("error", e.getMessage()));
     }
 
-    @ExceptionHandler(IllegalArgumentException.class)
-    public ResponseEntity<Map<String, String>> badRequest(IllegalArgumentException e) {
+    @ExceptionHandler({IllegalArgumentException.class, IllegalStateException.class})
+    public ResponseEntity<Map<String, String>> badRequest(RuntimeException e) {
         return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
     }
 }

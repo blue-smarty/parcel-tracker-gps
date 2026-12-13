@@ -32,7 +32,8 @@ public class SecurityConfig {
         return http
                 .csrf(csrf -> csrf
                         .csrfTokenRepository(CookieCsrfTokenRepository.withHttpOnlyFalse())
-                        .csrfTokenRequestHandler(new CsrfTokenRequestAttributeHandler()))
+                        .csrfTokenRequestHandler(new CsrfTokenRequestAttributeHandler())
+                        .ignoringRequestMatchers("/api/payments/stripe/webhook"))
                 .exceptionHandling(exceptions -> exceptions.accessDeniedHandler((request, response, error) -> {
                     if (error instanceof CsrfException) {
                         response.setStatus(403);
@@ -71,6 +72,8 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/branding", "/api/branding/website",
                                 "/api/branding/stylesheet", "/api/branding/images/*").permitAll()
                         .requestMatchers("/api/csrf").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/payments/stripe/webhook").permitAll()
+                        .requestMatchers("/api/payments/**").hasRole("CUSTOMER")
                         .requestMatchers(HttpMethod.GET, "/api/pricing", "/api/service-levels",
                                 "/api/operational-settings").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/booking-route").permitAll()

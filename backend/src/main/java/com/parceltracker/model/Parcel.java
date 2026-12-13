@@ -124,7 +124,7 @@ public class Parcel {
     private Double estimatedPrice;
 
     @Column(name = "payment_method")
-    @Pattern(regexp = "DEMO_CARD|DEMO_MOBILE_WALLET|CASH_ON_DELIVERY")
+    @Pattern(regexp = "STRIPE|DEMO_CARD|DEMO_MOBILE_WALLET|CASH_ON_DELIVERY")
     private String paymentMethod;
 
     @Column(name = "customer_contact")

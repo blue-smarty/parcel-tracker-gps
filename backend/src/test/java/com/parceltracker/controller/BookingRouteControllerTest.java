@@ -16,6 +16,7 @@ import tools.jackson.databind.ObjectMapper;
 import com.parceltracker.config.SecurityConfig;
 import com.parceltracker.repository.CourierAccountRepository;
 import com.parceltracker.service.PublicQuoteRateLimiter;
+import com.parceltracker.service.BookingRouteService;
 import java.net.URI;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -23,7 +24,6 @@ import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
-import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.security.test.context.support.WithAnonymousUser;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.web.servlet.MockMvc;
@@ -32,7 +32,7 @@ import org.springframework.web.client.RestTemplate;
 import org.springframework.web.server.ResponseStatusException;
 
 @WebMvcTest(value = BookingRouteController.class, properties = "parcel.tomtom.api-key=test-key")
-@Import(SecurityConfig.class)
+@Import({SecurityConfig.class, BookingRouteService.class})
 @WithMockUser(roles = "CUSTOMER")
 class BookingRouteControllerTest {
     @Autowired private MockMvc mvc;
@@ -88,10 +88,9 @@ class BookingRouteControllerTest {
 
     @Test
     void reportsUnconfiguredProviderWithoutCallingIt() {
-        BookingRouteController controller = new BookingRouteController(
-                addressLookupRestTemplate, "", new PublicQuoteRateLimiter());
+        BookingRouteService routes = new BookingRouteService(addressLookupRestTemplate, "");
         ResponseStatusException error = assertThrows(ResponseStatusException.class,
-                () -> controller.route(new BookingRouteController.RouteRequest("A", "B"), new MockHttpServletRequest()));
+                () -> routes.route("A", "B"));
         assertEquals(503, error.getStatusCode().value());
         verifyNoInteractions(addressLookupRestTemplate);
     }

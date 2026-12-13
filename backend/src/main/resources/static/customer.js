@@ -49,6 +49,7 @@
   function renderTracking() {
     const parcel = state.orders.find(item => item.id === state.selectedId);
     const status = byId('trackingStatus');
+    byId('payPendingButton').hidden = !parcel || parcel.paymentMethod !== 'STRIPE' || parcel.status !== 'AWAITING_PAYMENT';
     byId('receiptButton').disabled = !parcel;
     byId('supportButton').disabled = !parcel;
     if (!parcel) {
@@ -77,7 +78,30 @@
   function showReceipt() {
     const parcel = state.orders.find(item => item.id === state.selectedId);
     if (!parcel) return;
-    window.alert(`DEMO RECEIPT — NOT PROOF OF PAYMENT\n\nTracking: ${parcel.trackingNumber}\nFrom: ${parcel.pickupAddress || '—'}\nTo: ${parcel.destination || '—'}\nEstimated total: ${money(parcel.estimatedPrice)}\nPayment: ${statusText(parcel.paymentMethod)}\n\nNo payment was collected.`);
+    if (parcel.paymentMethod === 'STRIPE') {
+      window.alert(`BOOKING DETAILS — NOT A RECEIPT\n\nTracking: ${parcel.trackingNumber}\nAmount: ${money(parcel.estimatedPrice)} AUD\nPayment: ${parcel.status === 'AWAITING_PAYMENT' ? 'Awaiting confirmation' : 'Confirmed at booking'}\n\nContact the operator for Stripe receipts or refunds.`);
+    } else {
+      window.alert(`DEMO RECEIPT — NOT PROOF OF PAYMENT\n\nTracking: ${parcel.trackingNumber}\nFrom: ${parcel.pickupAddress || '—'}\nTo: ${parcel.destination || '—'}\nEstimated total: ${money(parcel.estimatedPrice)}\nPayment: ${statusText(parcel.paymentMethod)}\n\nNo payment was collected.`);
+    }
+  }
+
+  async function payPending() {
+    const parcel = state.orders.find(item => item.id === state.selectedId);
+    if (!parcel) return;
+    const button = byId('payPendingButton');
+    button.disabled = true;
+    try {
+      const checkout = await api(`/api/payments/${encodeURIComponent(parcel.id)}/checkout`, { method: 'POST' });
+      if (checkout.url) window.location.assign(checkout.url);
+      else {
+        await refresh(parcel.id);
+        setMessage('customerNotice', 'Payment confirmed.', 'success');
+      }
+    } catch (error) {
+      setMessage('customerNotice', `Could not resume payment: ${error.message}`, 'error');
+    } finally {
+      button.disabled = false;
+    }
   }
 
   function createSupportRequest() {
@@ -98,10 +122,21 @@
   }
 
   function initialize() {
+    const url = new URL(window.location.href);
+    const paymentResult = url.searchParams.get('payment');
+    if (paymentResult === 'return' || paymentResult === 'cancelled') {
+      sessionStorage.removeItem('parcelpilot.checkoutRequest');
+      url.searchParams.delete('payment');
+      window.history.replaceState(null, '', url.pathname + url.search + url.hash);
+      setMessage('customerNotice', paymentResult === 'return'
+        ? 'Waiting for Stripe payment confirmation. Refresh if the booking still says awaiting payment.'
+        : 'Payment was not completed. Select the pending booking to resume payment.');
+    }
     byId('connectionText').textContent = 'Updates every 30 seconds';
     byId('trackingSection').hidden = false;
     byId('refreshOrdersButton').addEventListener('click', () => refresh());
     byId('receiptButton').addEventListener('click', showReceipt);
+    byId('payPendingButton').addEventListener('click', payPending);
     byId('supportButton').addEventListener('click', createSupportRequest);
     refresh();
     window.setInterval(refresh, 30000);

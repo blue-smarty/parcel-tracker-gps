@@ -193,6 +193,23 @@
     button.disabled = true;
     setMessage('builderMessage', 'Booking your delivery…');
     try {
+      if (payload.paymentMethod === 'STRIPE') {
+        const serialized = JSON.stringify(payload);
+        const previous = JSON.parse(sessionStorage.getItem('parcelpilot.checkoutRequest') || 'null');
+        const requestId = previous?.booking === serialized ? previous.requestId : crypto.randomUUID();
+        sessionStorage.setItem('parcelpilot.checkoutRequest', JSON.stringify({ requestId, booking: serialized }));
+        const checkout = await api('/api/payments/checkout', {
+          method: 'POST', body: JSON.stringify({ requestId, booking: payload })
+        });
+        if (checkout.url) {
+          window.location.assign(checkout.url);
+        } else {
+          sessionStorage.removeItem('parcelpilot.checkoutRequest');
+          await PP.customerTracking.refresh(checkout.parcelId);
+          setMessage('builderMessage', 'Payment confirmed. Your booking is ready for dispatch.', 'success');
+        }
+        return;
+      }
       const parcel = await api('/api/parcels', { method: 'POST', body: JSON.stringify(payload) });
       byId('doneTracking').textContent = parcel.trackingNumber;
       byId('doneText').textContent = `${money(parcel.estimatedPrice)} is a demo estimate; no payment was collected.`;
@@ -292,6 +309,7 @@
   async function initialize() {
     user = await PP.requireRole('CUSTOMER');
     if (!user) return;
+    byId('submitBooking').disabled = true;
     byId('accountName').textContent = user.name;
     byId('signOutButton').addEventListener('click', PP.signOut);
     PP.customerTracking.initialize();
@@ -306,6 +324,27 @@
     PP.setupAddressAutocomplete?.('deliveryAddress');
     byId('pickupName').value = user.name;
     byId('pickupContact').value = user.username;
+    try {
+      const payment = await api('/api/payments/config');
+      if (payment.enabled === true) {
+        const select = byId('paymentChoice');
+        const card = document.createElement('option');
+        card.value = 'STRIPE';
+        card.textContent = payment.live ? 'Card via Stripe' : 'Stripe test card (sandbox)';
+        const cash = document.createElement('option');
+        cash.value = 'CASH_ON_DELIVERY';
+        cash.textContent = 'Cash on delivery';
+        select.replaceChildren(card, cash);
+        byId('paymentLabel').textContent = payment.live ? 'Payment' : 'Payment — Stripe sandbox';
+        byId('paymentNote').textContent = 'The final AUD amount is recalculated on the server and shown by Stripe before you pay. Card bookings wait for payment confirmation.';
+        byId('paymentFooter').textContent = payment.live ? 'Card payments handled by Stripe.' : 'Stripe sandbox: no real payments.';
+      } else {
+        byId('paymentFooter').textContent = 'Payments are simulated.';
+      }
+      byId('submitBooking').disabled = false;
+    } catch (error) {
+      setMessage('builderMessage', `Could not load payment options: ${error.message}`, 'error');
+    }
     renderTiles();
     updateSummary();
     byId('builderView').hidden = false;

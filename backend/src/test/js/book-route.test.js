@@ -21,7 +21,7 @@ class Element {
   querySelector() { return new Element(); }
 }
 
-async function setup(routeRequest, speed = 'SAME_DAY') {
+async function setup(routeRequest, speed = 'SAME_DAY', checkoutHandler = null) {
   const elements = new Map();
   const byId = id => {
     if (!elements.has(id)) elements.set(id, new Element());
@@ -34,6 +34,14 @@ async function setup(routeRequest, speed = 'SAME_DAY') {
   };
   const maps = [];
   const bookings = [];
+  const checkouts = [];
+  const redirects = [];
+  const storage = new Map();
+  const sessionStorage = {
+    getItem: key => storage.get(key) || null,
+    setItem: (key, value) => storage.set(key, value),
+    removeItem: key => storage.delete(key)
+  };
   const PP = {
     byId, money: String, estimatePrice: () => 10,
     chargeableWeight: (pricing, items) => items.reduce((sum, item) => sum + item.weight * item.quantity, 0),
@@ -43,6 +51,12 @@ async function setup(routeRequest, speed = 'SAME_DAY') {
     customerTracking: { initialize() {}, refresh: async () => {} },
     api: async (url, options) => {
       if (url === '/api/booking-route') return routeRequest(JSON.parse(options.body));
+      if (url === '/api/payments/config') return { enabled: !!checkoutHandler, live: false };
+      if (url === '/api/payments/checkout') {
+        const request = JSON.parse(options.body);
+        checkouts.push(request);
+        return checkoutHandler(request);
+      }
       if (url === '/api/address-book') return [{ id: 'a1', label: 'Home', address: 'Saved address' }];
       if (url === '/api/operational-settings') return {
         maxItemsPerBooking: 200, maxPackageLines: 10, maxQuantityPerItem: 20,
@@ -58,11 +72,13 @@ async function setup(routeRequest, speed = 'SAME_DAY') {
     drawMap: (...args) => maps.push(args)
   };
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../../main/resources/static/book.js'), 'utf8'),
-    { document, PP, console, Event });
+    { document, PP, console, Event, sessionStorage,
+      crypto: { randomUUID: () => '8af2ef41-862b-47b6-a844-24bc74b343fe' },
+      window: { location: { assign: url => redirects.push(url) } } });
   await new Promise(resolve => setImmediate(resolve));
   byId('pickupAddress').value = 'Pickup';
   byId('deliveryAddress').value = 'Destination';
-  return { byId, maps, bookings };
+  return { byId, maps, bookings, checkouts, redirects };
 }
 
 const response = {
@@ -172,4 +188,27 @@ test('includes selected scheduled delivery date and window in a customer booking
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(bookings[0].scheduledDate, '2026-11-25');
   assert.equal(bookings[0].scheduledWindow, '10:00-12:00');
+});
+
+test('retries a failed card checkout using the same booking request ID', async () => {
+  let attempts = 0;
+  const { byId, bookings, checkouts, redirects } = await setup(async () => response, 'GENERAL', () => {
+    if (++attempts === 1) throw new Error('Connection interrupted');
+    return { parcelId: 'parcel-1', url: 'https://checkout.stripe.com/test' };
+  });
+  byId('paymentChoice').value = 'STRIPE';
+  byId('itemTiles').children[0].children[0].dispatch('click');
+  byId('recipientName').value = 'Recipient';
+  byId('calculateRouteButton').dispatch('click');
+  await new Promise(resolve => setImmediate(resolve));
+  byId('builderForm').dispatch('submit');
+  await new Promise(resolve => setImmediate(resolve));
+  assert.match(byId('builderMessage').textContent, /Connection interrupted/);
+  byId('builderForm').dispatch('submit');
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(checkouts.length, 2);
+  assert.equal(checkouts[0].requestId, checkouts[1].requestId);
+  assert.equal(checkouts[0].booking.paymentMethod, 'STRIPE');
+  assert.equal(bookings.length, 0);
+  assert.deepEqual(redirects, ['https://checkout.stripe.com/test']);
 });
