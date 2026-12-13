@@ -8,11 +8,17 @@ import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.jpa.repository.Lock;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.repository.query.Param;
 
 public interface ParcelRepository extends JpaRepository<Parcel, String> {
     Optional<Parcel> findByTrackingNumber(String trackingNumber);
     List<Parcel> findByCustomerEmailOrderByCreatedAtDesc(String customerEmail);
+    List<Parcel> findByStatusNot(ParcelStatus status);
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select p from Parcel p where p.id = :id")
+    Optional<Parcel> findForPayment(@Param("id") String id);
     List<Parcel> findByCourierIdAndStatusNotIn(String courierId, Collection<ParcelStatus> statuses);
 
     @Query("select p from Parcel p where p.status = :status "

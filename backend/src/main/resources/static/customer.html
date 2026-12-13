@@ -100,9 +100,7 @@
                 <label>Delivery window<select id="scheduledWindow"></select></label>
                 <p id="bookingScheduleNote" class="field-note"></p>
               </div>
-              <label class="payment-field">Payment (demo)
-                <select id="paymentChoice"><option value="DEMO_CARD">Demo card</option><option value="DEMO_MOBILE_WALLET">Demo mobile wallet</option><option value="CASH_ON_DELIVERY">Cash on delivery</option></select>
-              </label>
+              <p class="field-note">Payment: Stripe test checkout. No real money is charged.</p>
             </section>
           </form>
 
@@ -114,15 +112,15 @@
               <div><dt>Distance</dt><dd id="ticketDistance">—</dd></div>
               <div><dt>Speed</dt><dd id="ticketSpeed">General</dd></div>
             </dl>
-            <div class="ticket-total"><span>Estimated price</span><strong id="ticketPrice">$—</strong></div>
-            <p class="field-note">Demo estimate only. It is not a quote and no payment is collected.</p>
-            <button id="submitBooking" class="button button-primary full-button" type="submit" form="builderForm">Book delivery <span>→</span></button>
+            <div class="ticket-total"><span>Estimated price (AUD)</span><strong id="ticketPrice">$—</strong></div>
+            <p class="field-note">GST included. The server recalculates the total; review the final amount on Stripe before paying.</p>
+            <button id="submitBooking" class="button button-primary full-button" type="submit" form="builderForm">Continue to test checkout <span>→</span></button>
             <p id="builderMessage" class="form-message" role="status" aria-live="polite"></p>
           </aside>
         </div>
 
         <div id="bookingDone" class="panel booking-done" hidden>
-          <p class="eyebrow">BOOKING CONFIRMED</p>
+          <p class="eyebrow">BOOKING SAVED</p>
           <h3 id="doneTracking">—</h3>
           <p id="doneText" class="field-note"></p>
           <div class="landing-actions">
@@ -148,6 +146,7 @@
               <div id="trackingDetails" class="tracking-details">Select a delivery to see its route and status.</div>
               <div class="tracking-actions">
                 <button id="receiptButton" class="button button-quiet" type="button" disabled>View receipt</button>
+                <button id="retryPaymentButton" class="button button-primary" type="button" hidden>Continue test payment</button>
                 <button id="supportButton" class="button button-quiet" type="button" disabled>Contact demo support</button>
               </div>
               <p id="customerNotice" class="field-note status-message" role="status"></p>
@@ -156,7 +155,7 @@
         </section>
       </section>
     </main>
-    <footer><span>PARCELPILOT <b>·</b> DEMO OPERATIONS</span><span>Payments are simulated.</span></footer>
+    <footer><span>PARCELPILOT <b>·</b> TEST OPERATIONS</span><span>Stripe test mode: no real payments.</span></footer>
   </div>
 </body>
 </html>

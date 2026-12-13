@@ -104,6 +104,19 @@
               <p id="pricingMessage" class="form-message" role="status" aria-live="polite"></p>
             </form>
           </section>
+          <section id="payment-gateway" data-admin-group="system-comms" class="panel settings-panel" aria-labelledby="paymentGatewayTitle" hidden>
+            <div class="panel-heading"><div><p class="eyebrow">PAYMENTS</p><h3 id="paymentGatewayTitle">Stripe test gateway</h3></div></div>
+            <p class="field-note">Test environment only: no real money is collected. Configure Stripe test keys and webhook signing secret as deployment secrets; they are never entered or displayed here. Run only with test data, not real deliveries.</p>
+            <form id="paymentGatewayForm" class="settings-form">
+              <label><input id="paymentGatewayEnabled" type="checkbox"> Enable Stripe test checkout for customer bookings</label>
+              <p id="paymentGatewayConfiguration" class="field-note"></p>
+              <div class="settings-actions">
+                <button id="savePaymentGatewayButton" class="button button-primary" type="submit">Save payment settings</button>
+                <button id="testPaymentGatewayButton" class="button button-quiet" type="button">Test Stripe connection</button>
+              </div>
+              <p id="paymentGatewayMessage" class="form-message" role="status" aria-live="polite"></p>
+            </form>
+          </section>
           <section id="email" data-admin-group="system-comms" class="panel settings-panel" aria-labelledby="smtpTitle" hidden>
             <div class="panel-heading"><div><p class="eyebrow">CUSTOMER EMAIL</p><h3 id="smtpTitle">SMTP settings</h3></div></div>
             <p class="field-note">Used for customer password reset email. Enable password recovery and set its public URL in deployment configuration. Set the SMTP password as the SPRING_MAIL_PASSWORD deployment secret; it is never stored here. Saving overrides deployment mail host settings.</p>

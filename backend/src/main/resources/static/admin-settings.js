@@ -215,6 +215,46 @@
     byId('smtpUsername').value = settings?.username || '';
   }
 
+  async function loadPaymentGateway() {
+    try {
+      const settings = await api('/api/admin/payment-gateway');
+      byId('paymentGatewayEnabled').checked = settings.enabled;
+      byId('paymentGatewayConfiguration').textContent = settings.configured
+        ? 'Test deployment configuration is present.' : 'Test deployment configuration is incomplete.';
+    } catch (error) {
+      setMessage('paymentGatewayMessage', `Could not load payment settings: ${error.message}`, 'error');
+    }
+  }
+
+  async function savePaymentGateway(event) {
+    event.preventDefault();
+    const button = byId('savePaymentGatewayButton');
+    button.disabled = true;
+    try {
+      await api('/api/admin/payment-gateway', { method: 'PUT',
+        body: JSON.stringify({ enabled: byId('paymentGatewayEnabled').checked }) });
+      await loadPaymentGateway();
+      setMessage('paymentGatewayMessage', 'Payment settings saved.', 'success');
+    } catch (error) {
+      setMessage('paymentGatewayMessage', `Could not save payment settings: ${error.message}`, 'error');
+    } finally {
+      button.disabled = false;
+    }
+  }
+
+  async function testPaymentGateway() {
+    const button = byId('testPaymentGatewayButton');
+    button.disabled = true;
+    try {
+      const result = await api('/api/admin/payment-gateway/test', { method: 'POST' });
+      setMessage('paymentGatewayMessage', result.message, 'success');
+    } catch (error) {
+      setMessage('paymentGatewayMessage', `Stripe test failed: ${error.message}`, 'error');
+    } finally {
+      button.disabled = false;
+    }
+  }
+
   async function loadSmtp() {
     try {
       const settings = await api('/api/admin/smtp');
@@ -553,6 +593,8 @@
     byId('operationalForm').addEventListener('submit', saveOperational);
     byId('reloadOperationalButton').addEventListener('click', loadOperational);
     byId('smtpForm').addEventListener('submit', saveSmtp);
+    byId('paymentGatewayForm').addEventListener('submit', savePaymentGateway);
+    byId('testPaymentGatewayButton').addEventListener('click', testPaymentGateway);
     byId('reloadSmtpButton').addEventListener('click', loadSmtp);
     byId('clearSmtpButton').addEventListener('click', clearSmtp);
     byId('refreshCourierCapacityButton').addEventListener('click', () => {
@@ -564,7 +606,7 @@
     byId('settingsView').hidden = false;
     byId('settingsView').classList.add('active-view');
     await Promise.all([loadPricing(), loadDispatchers(), loadServiceLevels(), loadSmtp(),
-      loadOperational(), loadCourierCapacity(), loadConfigurationHistory()]);
+      loadOperational(), loadCourierCapacity(), loadConfigurationHistory(), loadPaymentGateway()]);
   }
 
   initialize();

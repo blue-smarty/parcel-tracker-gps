@@ -51,6 +51,7 @@
     const status = byId('trackingStatus');
     byId('receiptButton').disabled = !parcel;
     byId('supportButton').disabled = !parcel;
+    byId('retryPaymentButton').hidden = !parcel || parcel.status !== 'PAYMENT_PENDING';
     if (!parcel) {
       byId('trackingTitle').textContent = 'Select an order';
       status.textContent = 'WAITING';
@@ -77,7 +78,30 @@
   function showReceipt() {
     const parcel = state.orders.find(item => item.id === state.selectedId);
     if (!parcel) return;
-    window.alert(`DEMO RECEIPT — NOT PROOF OF PAYMENT\n\nTracking: ${parcel.trackingNumber}\nFrom: ${parcel.pickupAddress || '—'}\nTo: ${parcel.destination || '—'}\nEstimated total: ${money(parcel.estimatedPrice)}\nPayment: ${statusText(parcel.paymentMethod)}\n\nNo payment was collected.`);
+    const payment = parcel.paymentMethod === 'STRIPE_TEST'
+      ? (parcel.status === 'PAYMENT_PENDING' ? 'Stripe test payment pending' : 'Stripe test payment confirmed')
+      : 'Demo payment; no payment collected';
+    window.alert(`TEST BOOKING — NOT A TAX INVOICE OR PROOF OF REAL PAYMENT\n\nTracking: ${parcel.trackingNumber}\nFrom: ${parcel.pickupAddress || '—'}\nTo: ${parcel.destination || '—'}\nTotal: ${money(parcel.estimatedPrice)} AUD\nPayment: ${payment}\n\nNo real money was collected.`);
+  }
+
+  async function retryPayment() {
+    const parcel = state.orders.find(item => item.id === state.selectedId);
+    if (!parcel || parcel.status !== 'PAYMENT_PENDING') return;
+    const button = byId('retryPaymentButton');
+    button.disabled = true;
+    try {
+      const result = await api(`/api/payments/bookings/${encodeURIComponent(parcel.id)}/checkout`, { method: 'POST' });
+      if (result.confirmed) {
+        await refresh(parcel.id);
+        setMessage('customerNotice', 'Test payment confirmed. The booking is available for dispatch.', 'success');
+      } else {
+        window.location.assign(result.url);
+      }
+    } catch (error) {
+      setMessage('customerNotice', `Could not resume checkout: ${error.message}`, 'error');
+    } finally {
+      button.disabled = false;
+    }
   }
 
   function createSupportRequest() {
@@ -102,8 +126,12 @@
     byId('trackingSection').hidden = false;
     byId('refreshOrdersButton').addEventListener('click', () => refresh());
     byId('receiptButton').addEventListener('click', showReceipt);
+    byId('retryPaymentButton').addEventListener('click', retryPayment);
     byId('supportButton').addEventListener('click', createSupportRequest);
     refresh();
+    if (new URLSearchParams(window.location.search).has('payment')) {
+      setMessage('customerNotice', 'Payment confirmation may take a moment. A booking remains pending until verified.', 'success');
+    }
     window.setInterval(refresh, 30000);
   }
 

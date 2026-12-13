@@ -31,6 +31,7 @@ public class SecurityConfig {
     SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
         return http
                 .csrf(csrf -> csrf
+                        .ignoringRequestMatchers("/api/payments/stripe/webhook")
                         .csrfTokenRepository(CookieCsrfTokenRepository.withHttpOnlyFalse())
                         .csrfTokenRequestHandler(new CsrfTokenRequestAttributeHandler()))
                 .exceptionHandling(exceptions -> exceptions.accessDeniedHandler((request, response, error) -> {
@@ -81,6 +82,9 @@ public class SecurityConfig {
                                 "/api/auth/password-reset/confirm").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/auth/me").authenticated()
                         .requestMatchers("/ws/tracking/**").authenticated()
+                        .requestMatchers(HttpMethod.POST, "/api/payments/stripe/webhook").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/payments/bookings",
+                                "/api/payments/bookings/*/checkout").hasRole("CUSTOMER")
                         .requestMatchers(HttpMethod.GET, "/api/parcels").hasAnyRole("ADMIN", "DISPATCHER")
                         .requestMatchers(HttpMethod.GET, "/api/parcels/mine").hasRole("CUSTOMER")
                         .requestMatchers(HttpMethod.GET, "/api/parcels/*/history").hasAnyRole("ADMIN", "CUSTOMER", "DISPATCHER")

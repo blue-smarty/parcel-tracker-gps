@@ -35,7 +35,7 @@ public class BookingRouteController {
 
     record RouteRequest(String origin, String destination) {}
     record Point(double latitude, double longitude) {}
-    record RouteResult(double distanceMeters, double durationSeconds, double straightLineDistanceKm,
+    public record RouteResult(double distanceMeters, double durationSeconds, double straightLineDistanceKm,
             List<Point> points) {}
 
     @PostMapping("/api/booking-route")
@@ -45,8 +45,12 @@ public class BookingRouteController {
                 || authentication instanceof AnonymousAuthenticationToken) {
             rateLimiter.check(servletRequest.getRemoteAddr());
         }
-        String origin = address(request.origin());
-        String destination = address(request.destination());
+        return calculate(request.origin(), request.destination());
+    }
+
+    public RouteResult calculate(String originAddress, String destinationAddress) {
+        String origin = address(originAddress);
+        String destination = address(destinationAddress);
         if (apiKey.isEmpty()) {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Route lookup is not configured.");
         }
@@ -64,6 +68,8 @@ public class BookingRouteController {
             JsonNode summary = route == null ? null : route.path("summary");
             if (summary == null || !summary.path("lengthInMeters").isNumber()
                     || !summary.path("travelTimeInSeconds").isNumber()
+                    || !Double.isFinite(summary.path("lengthInMeters").asDouble())
+                    || !Double.isFinite(summary.path("travelTimeInSeconds").asDouble())
                     || summary.path("lengthInMeters").asDouble() < 0
                     || summary.path("travelTimeInSeconds").asDouble() < 0) {
                 throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Route provider returned an invalid response.");

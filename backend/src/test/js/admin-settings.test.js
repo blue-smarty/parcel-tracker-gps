@@ -111,6 +111,9 @@ async function setup({ failLoad = false, failSave = false, user = { name: 'Admin
       }
       if (route === '/api/admin/service-levels') return JSON.parse(options.body);
       if (route === '/api/admin/smtp') return options?.method === 'PUT' ? JSON.parse(options.body) : null;
+      if (route === '/api/admin/payment-gateway') return options?.method === 'PUT'
+        ? JSON.parse(options.body) : { enabled: false, configured: true, mode: 'TEST' };
+      if (route === '/api/admin/payment-gateway/test') return { message: 'Test credentials accepted.' };
       if (route === '/api/admin/operational-settings' && options?.method === 'PUT') return JSON.parse(options.body);
       if (route === '/api/admin/operational-settings') return {
         maxItemsPerBooking: 200, maxPackageLines: 10, maxQuantityPerItem: 20,
@@ -143,6 +146,16 @@ async function setup({ failLoad = false, failSave = false, user = { name: 'Admin
   await new Promise(resolve => setImmediate(resolve));
   return { byId, requests, messages };
 }
+
+test('allows an admin to configure and test the Stripe gateway', async () => {
+  const { byId, requests, messages } = await setup();
+  byId('paymentGatewayEnabled').checked = true;
+  await byId('paymentGatewayForm').listeners.submit({ preventDefault() {} });
+  const request = requests.find(item => item.route === '/api/admin/payment-gateway' && item.options?.method === 'PUT');
+  assert.deepEqual(JSON.parse(request.options.body), { enabled: true });
+  await byId('testPaymentGatewayButton').listeners.click();
+  assert.equal(messages.paymentGatewayMessage.message, 'Test credentials accepted.');
+});
 
 test('courier cards show active workload and save capacity without resetting other cards', async () => {
   const { byId, requests } = await setup({

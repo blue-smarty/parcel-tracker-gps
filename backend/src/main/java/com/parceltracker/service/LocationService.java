@@ -34,6 +34,7 @@ public class LocationService {
 
     public Parcel updateLocation(String parcelId, Location location) {
         Parcel parcel = parcelService.get(parcelId);
+        ParcelService.requireDispatchable(parcel);
         if (location.getTimestamp() == null) {
             location.setTimestamp(Instant.now());
         }

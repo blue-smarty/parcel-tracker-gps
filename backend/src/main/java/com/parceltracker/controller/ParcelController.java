@@ -28,6 +28,9 @@ public class ParcelController {
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public Parcel create(@Valid @RequestBody Parcel parcel, Authentication authentication) {
+        if (isCustomer(authentication)) {
+            throw new IllegalArgumentException("Customer bookings require Stripe test checkout.");
+        }
         String customerEmail = isCustomer(authentication) ? authentication.getName() : null;
         return service.create(parcel, customerEmail);
     }

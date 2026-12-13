@@ -7,6 +7,7 @@ import com.parceltracker.model.CourierAccount;
 import com.parceltracker.model.ServiceLevelSettings;
 import com.parceltracker.repository.CourierAccountRepository;
 import com.parceltracker.repository.ServiceLevelSettingsRepository;
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -63,12 +64,38 @@ public class ParcelService {
         return saved;
     }
 
+    @Transactional
+    public Parcel createPendingPayment(Parcel parcel, String customerEmail) {
+        operationalSettings.validateParcel(parcel);
+        serviceArea.requireDelivery(parcel.getPickupAddress(), parcel.getDestination());
+        prepareNewParcel(parcel, customerEmail);
+        if (parcel.getEstimatedPrice() == null || !Double.isFinite(parcel.getEstimatedPrice())) {
+            throw new IllegalArgumentException("The delivery price could not be calculated.");
+        }
+        long cents;
+        try {
+            cents = BigDecimal.valueOf(parcel.getEstimatedPrice()).movePointRight(2).longValueExact();
+        } catch (ArithmeticException error) {
+            throw new IllegalArgumentException("The delivery price is outside Stripe's supported range.", error);
+        }
+        if (cents < 50 || cents > 99_999_999L) {
+            throw new IllegalArgumentException("The delivery price is outside Stripe's supported range.");
+        }
+        parcel.setStripeAmountCents(cents);
+        parcel.setPaymentMethod("STRIPE_TEST");
+        parcel.setStatus(ParcelStatus.PAYMENT_PENDING);
+        parcel.setTargetDeadline(null);
+        return repository.save(parcel);
+    }
+
     private void prepareNewParcel(Parcel parcel, String customerEmail) {
         Instant now = Instant.now();
         parcel.setId(null);
         parcel.setTrackingNumber("TRK-" + UUID.randomUUID().toString().replace("-", "").substring(0, 12).toUpperCase());
         parcel.setCustomerEmail(customerEmail);
         parcel.setCourierId(null);
+        parcel.setStripeSessionId(null);
+        parcel.setStripeAmountCents(null);
         parcel.setStatus(ParcelStatus.CREATED);
         parcel.setCurrentLocation(null);
         parcel.setLocationHistory(new ArrayList<>());
@@ -101,7 +128,7 @@ public class ParcelService {
     }
 
     public List<Parcel> findAll() {
-        return repository.findAll();
+        return repository.findByStatusNot(ParcelStatus.PAYMENT_PENDING);
     }
 
     public List<Parcel> findByCustomerEmail(String customerEmail) {
@@ -116,6 +143,10 @@ public class ParcelService {
     @Transactional
     public Parcel update(String id, Parcel changes) {
         Parcel existing = get(id);
+        requireDispatchable(existing);
+        if (changes.getStatus() == ParcelStatus.PAYMENT_PENDING) {
+            throw new IllegalArgumentException("Payment status cannot be set by dispatch.");
+        }
         String oldCourier = existing.getCourierId();
         if (changes.getDestination() != null) serviceArea.requireDestination(changes.getDestination());
         if (changes.getSender() != null) existing.setSender(changes.getSender());
@@ -139,6 +170,7 @@ public class ParcelService {
 
     public void delete(String id) {
         Parcel existing = get(id);
+        requireDispatchable(existing);
         repository.deleteById(id);
         push.deliveryChanged(existing.getCourierId());
     }
@@ -150,6 +182,7 @@ public class ParcelService {
     @Transactional
     public Parcel assignCourier(String id, String courierId) {
         Parcel parcel = get(id);
+        requireDispatchable(parcel);
         ensureCourierCapacity(courierId, parcel, id);
         String oldCourier = parcel.getCourierId();
         parcel.setCourierId(courierId);
@@ -160,6 +193,12 @@ public class ParcelService {
             push.deliveryChanged(saved.getCourierId());
         }
         return saved;
+    }
+
+    public static void requireDispatchable(Parcel parcel) {
+        if (parcel.getStatus() == ParcelStatus.PAYMENT_PENDING) {
+            throw new IllegalArgumentException("Payment is pending; this booking cannot be dispatched or changed.");
+        }
     }
 
     private void ensureCourierCapacity(String courierId, Parcel incoming, String excludedParcelId) {

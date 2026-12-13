@@ -124,8 +124,16 @@ public class Parcel {
     private Double estimatedPrice;
 
     @Column(name = "payment_method")
-    @Pattern(regexp = "DEMO_CARD|DEMO_MOBILE_WALLET|CASH_ON_DELIVERY")
+    @Pattern(regexp = "DEMO_CARD|DEMO_MOBILE_WALLET|CASH_ON_DELIVERY|STRIPE_TEST")
     private String paymentMethod;
+
+    @JsonIgnore
+    @Column(name = "stripe_session_id", unique = true)
+    private String stripeSessionId;
+
+    @JsonIgnore
+    @Column(name = "stripe_amount_cents")
+    private Long stripeAmountCents;
 
     @Column(name = "customer_contact")
     private String customerContact;
@@ -219,6 +227,10 @@ public class Parcel {
     public void setEstimatedPrice(Double estimatedPrice) { this.estimatedPrice = estimatedPrice; }
     public String getPaymentMethod() { return paymentMethod; }
     public void setPaymentMethod(String paymentMethod) { this.paymentMethod = paymentMethod; }
+    public String getStripeSessionId() { return stripeSessionId; }
+    public void setStripeSessionId(String stripeSessionId) { this.stripeSessionId = stripeSessionId; }
+    public Long getStripeAmountCents() { return stripeAmountCents; }
+    public void setStripeAmountCents(Long stripeAmountCents) { this.stripeAmountCents = stripeAmountCents; }
     public String getCustomerContact() { return customerContact; }
     public void setCustomerContact(String customerContact) { this.customerContact = customerContact; }
     @JsonIgnore

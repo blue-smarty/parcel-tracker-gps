@@ -49,10 +49,11 @@ async function setup(routeRequest, speed = 'SAME_DAY') {
         maxItemWeightKg: 10000, maxDimensionCm: 10000, timeZone: 'Australia/Melbourne',
         maxScheduleDaysAhead: 30, bookingCutoff: '17:00', deliveryWindows: ['08:00-10:00', '10:00-12:00']
       };
-      if (url === '/api/parcels') {
+      if (url === '/api/payments/bookings') {
         bookings.push(JSON.parse(options.body));
-        return { trackingNumber: 'TRK-1', estimatedPrice: 10 };
+        return { id: 'parcel-1', trackingNumber: 'TRK-1', estimatedPrice: 10 };
       }
+      if (url === '/api/payments/bookings/parcel-1/checkout') return { confirmed: true };
       return { baseFee: 5, perKmRate: 1.2, perKgRate: 0.5, sameDayMultiplier: 1.75 };
     },
     drawMap: (...args) => maps.push(args)

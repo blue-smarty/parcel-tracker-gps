@@ -20,6 +20,48 @@ import java.util.Optional;
 
 class ParcelServiceTest {
     @Test
+    void pendingStripeBookingsCannotBeAssignedOrChanged() {
+        ParcelRepository repository = mock(ParcelRepository.class);
+        Parcel pending = new Parcel();
+        pending.setStatus(ParcelStatus.PAYMENT_PENDING);
+        when(repository.findById("pending")).thenReturn(Optional.of(pending));
+        ParcelService service = new ParcelService(repository,
+                new DemoPricingService(mock(PricingSettingsRepository.class)), mock(ServiceAreaService.class),
+                mock(CourierPushService.class), mock(ServiceLevelSettingsRepository.class),
+                mock(CourierAccountRepository.class), new OperationalSettingsService(mock(OperationalSettingsRepository.class)));
+        assertThrows(IllegalArgumentException.class, () -> service.assignCourier("pending", "courier"));
+        assertThrows(IllegalArgumentException.class, () -> service.update("pending", new Parcel()));
+        assertThrows(IllegalArgumentException.class, () -> service.delete("pending"));
+        verify(repository, never()).save(any());
+        verify(repository, never()).deleteById(any());
+    }
+
+    @Test
+    void paymentBookingIgnoresAreaAssignmentUntilPaid() {
+        ParcelRepository repository = mock(ParcelRepository.class);
+        ServiceAreaService area = mock(ServiceAreaService.class);
+        when(area.requireDelivery("pickup", "delivery")).thenReturn("courier");
+        when(repository.save(any(Parcel.class))).thenAnswer(call -> call.getArgument(0));
+        ParcelService service = new ParcelService(repository,
+                new DemoPricingService(mock(PricingSettingsRepository.class)), area, mock(CourierPushService.class),
+                mock(ServiceLevelSettingsRepository.class), mock(CourierAccountRepository.class),
+                new OperationalSettingsService(mock(OperationalSettingsRepository.class)));
+        Parcel p = new Parcel();
+        p.setPickupAddress("pickup");
+        p.setDestination("delivery");
+        p.setWeightKg(1.0);
+        p.setDistanceKm(2.0);
+        p.setDeliverySpeed("GENERAL");
+        p.setCourierId("forged");
+        p.setStripeAmountCents(1L);
+        Parcel result = service.createPendingPayment(p, "customer@example.com");
+        assertEquals(ParcelStatus.PAYMENT_PENDING, result.getStatus());
+        assertNull(result.getCourierId());
+        assertNull(result.getTargetDeadline());
+        assertTrue(result.getStripeAmountCents() >= 50);
+    }
+
+    @Test
     void snapshotsBookingTargetAndDiscardsClientDeadline() {
         ParcelRepository repository = mock(ParcelRepository.class);
         ServiceLevelSettingsRepository levels = mock(ServiceLevelSettingsRepository.class);

@@ -44,6 +44,15 @@ class ParcelAdminAuthorizationTest {
             """;
 
     @Test
+    void customerCannotBypassPaymentWithLegacyCreateEndpoint() throws Exception {
+        mvc.perform(post("/api/parcels").with(user("customer").roles("CUSTOMER")).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"sender\":\"A\",\"recipient\":\"B\"}"))
+                .andExpect(status().isBadRequest());
+        verifyNoInteractions(service);
+    }
+
+    @Test
     void adhocPageAndScriptAreAvailableForClientSideRoleCheck() throws Exception {
         mvc.perform(get("/admin-adhoc.html")).andExpect(status().isOk());
         mvc.perform(get("/admin-adhoc.js")).andExpect(status().isOk());

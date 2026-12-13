@@ -175,7 +175,7 @@
         scheduledDate: byId('scheduledDate').value,
         scheduledWindow: byId('scheduledWindow').value
       } : {}),
-      paymentMethod: byId('paymentChoice').value
+      paymentMethod: 'STRIPE_TEST'
     };
   }
 
@@ -193,14 +193,25 @@
     button.disabled = true;
     setMessage('builderMessage', 'Booking your delivery…');
     try {
-      const parcel = await api('/api/parcels', { method: 'POST', body: JSON.stringify(payload) });
+      const parcel = await api('/api/payments/bookings', { method: 'POST', body: JSON.stringify(payload) });
       byId('doneTracking').textContent = parcel.trackingNumber;
-      byId('doneText').textContent = `${money(parcel.estimatedPrice)} is a demo estimate; no payment was collected.`;
+      byId('doneText').textContent = `Awaiting test payment of ${money(parcel.estimatedPrice)} AUD. This booking is not available for dispatch yet.`;
       byId('bookingDone').hidden = false;
       byId('builderForm').hidden = true;
       document.querySelector('.booking-ticket').hidden = true;
       setMessage('builderMessage', '');
       await PP.customerTracking.refresh(parcel.id);
+      try {
+        const checkout = await api(`/api/payments/bookings/${encodeURIComponent(parcel.id)}/checkout`, { method: 'POST' });
+        if (checkout.confirmed) {
+          byId('doneText').textContent = 'Test payment confirmed. The booking is available for dispatch.';
+          await PP.customerTracking.refresh(parcel.id);
+        } else {
+          window.location.assign(checkout.url);
+        }
+      } catch (error) {
+        setMessage('customerNotice', `Checkout could not start: ${error.message} Select the booking and retry payment.`, 'error');
+      }
     } catch (error) {
       setMessage('builderMessage', `Could not book delivery: ${error.message}`, 'error');
     } finally {
